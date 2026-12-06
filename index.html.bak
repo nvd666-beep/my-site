@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Walls</title>
+<style>
+:root{--bg:#fff;--fg:#111;--card:#f2f2f5;--mut:#777;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f0f14;--fg:#f2f2f5;--card:#1c1c24;--mut:#9a9aa8}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;-webkit-touch-callout:none}
+.hide{display:none!important}
+#home,#chat{height:100%;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px}
+header h1{font-size:20px;margin:0}
+#sw{display:flex;gap:6px;align-items:center}
+#q{width:0;opacity:0;padding:0;border:0;border-radius:20px;background:var(--card);color:var(--fg);transition:.25s;outline:0;font:inherit}
+#q.open{width:150px;opacity:1;padding:8px 12px}
+button{font:inherit;border:0;cursor:pointer;color:inherit;background:var(--card);border-radius:20px;padding:8px 12px}
+.grid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:0 16px 16px}
+.grid div{aspect-ratio:3/4;border-radius:14px}
+#chat{background-size:cover;background-position:center}
+#top{display:flex;gap:10px;align-items:center;padding:10px 12px;background:var(--card)}
+#av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:20px;background:var(--bg)}
+#hd{flex:1;min-width:0;line-height:1.2}#hd b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hd small{color:var(--mut);font-size:12px;min-height:14px;display:block}
+#msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:6px}
+.row{display:flex;gap:6px;align-items:flex-end;max-width:85%;-webkit-user-select:none;user-select:none}
+.row.me{align-self:flex-end;flex-direction:row-reverse}.row.other{align-self:flex-start}
+.ic{font-size:20px;line-height:1}
+.m{position:relative;padding:9px 12px;border-radius:16px;color:#fff;word-wrap:break-word;overflow-wrap:anywhere;min-width:0}
+.me .m{border-bottom-right-radius:4px}.other .m{border-bottom-left-radius:4px}
+.m img,.m video{max-width:100%;max-height:60vh;border-radius:10px;display:block}
+.m a{color:#fff;text-decoration:underline}
+.m small{display:block;opacity:.7;font-size:11px;margin-top:3px}
+.lk{position:absolute;right:-6px;bottom:-9px;background:var(--bg);border-radius:10px;padding:0 5px;font-size:13px;box-shadow:0 1px 3px #0004}
+.sv{font-size:11px}
+.snap{border:0;color:#fff;font-weight:600}
+.snap.opened{background:transparent;color:var(--mut);border:1.5px solid var(--mut);font-weight:400}
+.status{align-self:flex-end;font-size:11px;color:var(--mut);margin:-2px 4px 0}
+#bar{display:flex;gap:5px;padding:8px;background:var(--card);align-items:center}
+#bar button{padding:8px 10px;flex:none}
+#bar button.on{background:#e11d48;color:#fff}
+#t{flex:1;min-width:0;padding:10px 14px;border-radius:20px;border:0;background:var(--bg);color:var(--fg);font:inherit;outline:0}
+.ov{position:fixed;inset:0;z-index:20;display:flex}
+#sheet{background:#0007;align-items:flex-end}
+#sheet .p{width:100%;max-height:85%;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.p h3{margin:0 0 4px;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+.sec{padding:12px 0;border-bottom:1px solid var(--card)}
+.sec label,.sec>b{display:block;font-size:13px;color:var(--mut);margin-bottom:8px}
+.sw{width:30px;height:30px;border-radius:50%;padding:0;border:2px solid #fff;font-size:16px;line-height:1;margin:0 6px 6px 0}
+select,input.tx{font:inherit;padding:8px;border-radius:10px;border:0;background:var(--card);color:var(--fg);width:100%}
+.btn{width:100%;margin-top:6px;border-radius:12px;padding:12px}
+.danger{color:#e11d48}
+#menu{background:#0007;align-items:flex-end}
+#menu .p{width:100%;background:var(--bg);border-radius:20px 20px 0 0;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}
+#menu .p button{display:block;width:100%;text-align:left;border-radius:12px;margin:4px 0;padding:14px}
+#viewer{background:#000;align-items:center;justify-content:center;flex-direction:column;gap:10px}
+#viewer img,#viewer video{max-width:100%;max-height:88%;object-fit:contain}
+#viewer small{color:#fff9}
+</style></head>
+<body>
+<div id="home">
+<header><h1>Walls</h1><div id="sw"><input id="q" placeholder="Search…" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="sb" aria-label="Search">🔍</button></div></header>
+<div class="grid" id="grid"></div>
+</div>
+
+<div id="chat" class="hide">
+<div id="top"><div id="av">💬</div><div id="hd"><b id="nm">Chat</b><small id="st"></small></div><button id="gear" aria-label="Settings">⚙️</button></div>
+<div id="msgs"></div>
+<div id="bar">
+<button id="cb" aria-label="Camera">📷</button><button id="at" aria-label="Attach">📎</button><button id="once" aria-label="View once">1×</button>
+<input id="t" placeholder="Message" autocomplete="off"><button id="sd" aria-label="Send">➤</button>
+<input type="file" id="cam" class="hide" accept="image/*,video/*" capture="environment"><input type="file" id="f" class="hide">
+</div>
+</div>
+
+<div id="sheet" class="ov hide"><div class="p">
+<h3>Chat settings <button id="sx">✕</button></h3>
+<div class="sec"><b>Chat theme</b>
+<label>Bubble colour</label><div id="cols"></div>
+<label>Wallpaper</label><div id="wps"></div>
+<label>Icon</label><div id="icons"></div></div>
+<div class="sec"><label for="nmi">Your display name</label><input class="tx" id="nmi" maxlength="20" placeholder="Shown to the other person"></div>
+<div class="sec"><label for="dis">Delete chats</label><select id="dis">
+<option value="1000">After 1 second</option><option value="3600000">After 1 hour</option><option value="172800000">After 2 days</option>
+<option value="604800000">After 7 days</option><option value="2592000000">After 1 month</option><option value="0">Never</option></select>
+<label style="margin-top:6px">Applies to new messages. Long-press a message and tap Save in chat to keep it.</label></div>
+<div class="sec" id="sndrow"><label><input type="checkbox" id="snd"> Sound alert when a message arrives</label></div>
+<div class="sec"><b>Tips</b><label>1× = next photo or video is a view-once snap. Double-tap a message to ❤️ it. Long-press for more.</label></div>
+<button class="btn danger" id="clr">Clear conversation (for me)</button>
+<button class="btn" id="ex">Exit</button>
+</div></div>
+
+<div id="menu" class="ov hide"><div class="p" id="mp"></div></div>
+<div id="viewer" class="ov hide"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const WPS = ["none","linear-gradient(160deg,#ffd1ff,#fad0c4)","linear-gradient(160deg,#a1c4fd,#c2e9fb)","linear-gradient(160deg,#232526,#414345)","linear-gradient(160deg,#fbc2eb,#a6c1ee)","linear-gradient(160deg,#d4fc79,#96e6a1)"];
+const COLS = ["#7c5cff","#ff4d8d","#14b87a","#ff8a00","#1e90ff","#e11d48"];
+const ICONS = ["💬","💜","🌙","⭐","🔥","🦋","🌸","🐱"];
+const GR = ["#ff9a9e,#fad0c4","#a18cd1,#fbc2eb","#84fab0,#8fd3f4","#f6d365,#fda085","#667eea,#764ba2","#43e97b,#38f9d7","#fa709a,#fee140","#30cfd0,#330867"];
+
+// Token lives in sessionStorage: refresh keeps the chat open; Exit or closing the tab asks for the code again.
+let memTok = null;
+const tkGet = () => { try { return sessionStorage.getItem("tk"); } catch (e) { return memTok; } };
+const tkSet = v => { try { v ? sessionStorage.setItem("tk", v) : sessionStorage.removeItem("tk"); } catch (e) {} memTok = v; };
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+let tok = tkGet(), role = null, sock = null, msgs = [], online = {}, onceMode = false, typingUntil = 0, unread = 0, lastType = 0;
+let cfg = { disappear: 0, themes: {}, seen: {} };
+const other = () => role === "admin" ? "her" : "admin";
+const theme = r => (cfg.themes && cfg.themes[r]) || { color: "#888", wp: 0, icon: "💬", name: "" };
+
+// ----- homepage -----
+$("grid").innerHTML = GR.map(g => `<div style="background:linear-gradient(160deg,${g})"></div>`).join("");
+$("sb").onclick = () => { const q = $("q"); q.classList.toggle("open"); if (q.classList.contains("open")) q.focus(); };
+$("q").onkeydown = async e => {
+  if (e.key !== "Enter") return;
+  const code = $("q").value; $("q").value = "";
+  if (!code.trim()) return;
+  try {
+    const r = await fetch("/api/enter", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
+    if (!r.ok) return; // wrong code: nothing happens
+    const d = await r.json(); tok = d.token; tkSet(tok); connect();
+  } catch (err) {}
+};
+
+// ----- connection -----
+function connect() {
+  if (sock) sock.disconnect();
+  sock = io({ auth: { token: tok } });
+  sock.on("connect_error", e => { if (e.message === "auth") leave(true); });
+  sock.on("init", d => { role = d.role; msgs = d.messages; cfg = d.settings; online = d.online; showChat(); applyCfg(); render(); });
+  sock.on("msg", m => { msgs.push(m); render(); if (m.sender !== role) incoming(); });
+  sock.on("upd", m => { const i = msgs.findIndex(x => x.id === m.id); if (i >= 0) { msgs[i] = m; render(); } });
+  sock.on("removed", ids => { const s = new Set(ids); msgs = msgs.filter(m => !s.has(m.id)); render(); });
+  sock.on("settings", s => { cfg = s; applyCfg(); render(); });
+  sock.on("seen", d => { cfg.seen[d.role] = d.id; render(); });
+  sock.on("presence", p => { online = p; header(); });
+  sock.on("typing", r => { if (r !== role) { typingUntil = Date.now() + 3000; header(); setTimeout(header, 3100); } });
+  sock.on("cleared", () => { msgs = []; render(); });
+}
+function showChat() { $("home").classList.add("hide"); $("chat").classList.remove("hide"); }
+function leave(skipServer) {
+  const old = tok; tok = null; tkSet(null); role = null; msgs = [];
+  if (sock) { sock.disconnect(); sock = null; }
+  if (!skipServer && old) fetch("/api/exit", { method: "POST", headers: { "x-token": old } }).catch(() => {});
+  $("sheet").classList.add("hide"); $("chat").classList.add("hide"); $("home").classList.remove("hide"); $("msgs").textContent = "";
+  document.title = "Walls";
+}
+$("ex").onclick = () => leave(false);
+if (tok) connect();
+
+// ----- alerts: ADMIN ONLY. The other person's side never plays a sound or shows a badge. -----
+let ac = null;
+function beep() {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.connect(g); g.connect(ac.destination); o.frequency.value = 880; g.gain.value = 0.08;
+    o.start(); o.stop(ac.currentTime + 0.15);
+  } catch (e) {}
+}
+function incoming() {
+  if (role !== "admin") return;
+  if (lsGet("snd") !== "0") beep();
+  if (document.hidden) { unread++; document.title = "(" + unread + ") Walls"; }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { unread = 0; document.title = "Walls"; markSeen(); } });
+
+// ----- header, theme, settings -----
+function header() {
+  const o = theme(other());
+  $("av").textContent = o.icon; $("nm").textContent = o.name || "Chat";
+  $("st").textContent = Date.now() < typingUntil ? "typing…" : (online[other()] ? "Active now" : "");
+}
+function applyCfg() {
+  const w = WPS[theme(role).wp] || "none";
+  $("chat").style.backgroundImage = w === "none" ? "none" : w;
+  $("dis").value = String(cfg.disappear);
+  if (document.activeElement !== $("nmi")) $("nmi").value = theme(role).name || "";
+  $("sndrow").classList.toggle("hide", role !== "admin");
+  $("snd").checked = lsGet("snd") !== "0";
+  header();
+}
+$("cols").innerHTML = COLS.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join("");
+$("wps").innerHTML = WPS.map((w, i) => `<button class="sw" data-w="${i}" style="background:${i ? w : "var(--card)"}"></button>`).join("");
+$("icons").innerHTML = ICONS.map(i => `<button class="sw" data-i="${i}">${i}</button>`).join("");
+function setTheme(p) { sock && sock.emit("theme", Object.assign({}, theme(role), p)); }
+$("cols").onclick = e => { if (e.target.dataset.c) setTheme({ color: e.target.dataset.c }); };
+$("wps").onclick = e => { if (e.target.dataset.w != null) setTheme({ wp: +e.target.dataset.w }); };
+$("icons").onclick = e => { if (e.target.dataset.i) setTheme({ icon: e.target.dataset.i }); };
+$("nmi").onchange = () => setTheme({ name: $("nmi").value });
+$("dis").onchange = () => sock && sock.emit("disappear", +$("dis").value);
+$("snd").onchange = () => lsSet("snd", $("snd").checked ? "1" : "0");
+$("gear").onclick = () => $("sheet").classList.remove("hide");
+$("sx").onclick = () => $("sheet").classList.add("hide");
+$("sheet").onclick = e => { if (e.target === $("sheet")) $("sheet").classList.add("hide"); };
+$("clr").onclick = () => { if (confirm("Clear this conversation for you? The other person keeps their copy.")) { sock.emit("clear"); $("sheet").classList.add("hide"); } };
+
+// ----- messages -----
+const mediaUrl = f => "/media/" + f + "?t=" + tok;
+function markSeen() {
+  if (!sock || !role || document.hidden) return;
+  const last = msgs.filter(m => m.sender !== role).pop();
+  if (last && last.id > (cfg.seen[role] || 0)) sock.emit("seen", last.id);
+}
+function bubble(m) {
+  const b = document.createElement("div"); b.className = "m";
+  const mine = m.sender === role;
+  if (m.once) {
+    b.className += " snap" + ((m.viewed || !m.hasFile) ? " opened" : "");
+    const em = m.kind === "vid" ? "🎥" : "📸";
+    if (mine) b.textContent = em + " Snap · " + (m.viewed ? "Opened" : "Delivered");
+    else if (m.viewed || !m.hasFile) b.textContent = em + " Opened";
+    else { b.style.background = m.kind === "vid" ? "#8b5cf6" : "#e11d48"; b.textContent = em + " Tap to view"; b.style.cursor = "pointer"; b.dataset.snap = m.id; }
+    if (!(m.viewed || !m.hasFile) && mine) b.style.background = m.kind === "vid" ? "#8b5cf6" : "#e11d48";
+    return b;
+  }
+  b.style.background = theme(m.sender).color;
+  if (m.kind === "img") {
+    const i = document.createElement("img"); i.src = mediaUrl(m.file); i.draggable = false; b.append(i);
+  } else if (m.kind === "vid") {
+    const v = document.createElement("video"); v.src = mediaUrl(m.file); v.controls = true; v.playsInline = true; v.preload = "metadata";
+    v.setAttribute("controlsList", "nodownload noremoteplayback"); v.disablePictureInPicture = true; b.append(v);
+  } else if (m.kind === "file") {
+    const a = document.createElement("a"); a.href = mediaUrl(m.file); a.textContent = "📄 " + m.name; b.append(a);
+  } else {
+    String(m.body).split(/(https:\/\/\S+)/g).forEach(p => {
+      if (/^https:\/\//.test(p)) { const a = document.createElement("a"); a.href = p; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = p; b.append(a); }
+      else b.append(document.createTextNode(p));
+    });
+  }
+  const t = document.createElement("small");
+  t.textContent = new Date(m.created).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + (m.saved ? " 🔖" : "");
+  b.append(t);
+  if (m.likes.length) { const l = document.createElement("span"); l.className = "lk"; l.textContent = "❤️" + (m.likes.length > 1 ? " 2" : ""); b.append(l); }
+  return b;
+}
+function wire(row, m) {
+  let timer = null, fired = false, last = 0, x = 0, y = 0;
+  row.addEventListener("pointerdown", e => { fired = false; x = e.clientX; y = e.clientY; timer = setTimeout(() => { fired = true; openMenu(m); }, 450); });
+  row.addEventListener("pointermove", e => { if (Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 12) clearTimeout(timer); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => row.addEventListener(ev, () => clearTimeout(timer)));
+  row.addEventListener("contextmenu", e => e.preventDefault());
+  row.addEventListener("click", e => {
+    if (fired) { fired = false; return; }
+    const s = e.target.closest("[data-snap]");
+    if (s) { openSnap(+s.dataset.snap); return; }
+    if (e.target.closest("video,a")) return;
+    const n = Date.now();
+    if (n - last < 320) { sock.emit("like", m.id); last = 0; } else last = n;
+  });
+}
+function render() {
+  const box = $("msgs"), keep = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  box.textContent = "";
+  const lastOwn = msgs.filter(m => m.sender === role && !m.once).pop();
+  msgs.forEach(m => {
+    const row = document.createElement("div"); row.className = "row " + (m.sender === role ? "me" : "other");
+    const ic = document.createElement("span"); ic.className = "ic"; ic.textContent = theme(m.sender).icon;
+    row.append(ic, bubble(m)); wire(row, m); box.append(row);
+    if (lastOwn && m.id === lastOwn.id) {
+      const s = document.createElement("div"); s.className = "status";
+      s.textContent = (cfg.seen[other()] || 0) >= m.id ? "Seen" : "Delivered"; box.append(s);
+    }
+  });
+  if (keep) box.scrollTop = box.scrollHeight;
+  markSeen();
+}
+
+// ----- long-press menu -----
+function openMenu(m) {
+  const p = $("mp"); p.textContent = "";
+  const add = (label, fn, cls) => { const b = document.createElement("button"); b.textContent = label; if (cls) b.className = cls; b.onclick = () => { $("menu").classList.add("hide"); fn && fn(); }; p.append(b); };
+  add(m.likes.includes(role) ? "💔 Unlike" : "❤️ Like", () => sock.emit("like", m.id));
+  if (!m.once) add(m.saved ? "🔖 Unsave" : "🔖 Save in chat", () => sock.emit("save", m.id));
+  if (m.sender === role) add("🗑 Delete for everyone", () => { if (confirm("Delete this for everyone?")) sock.emit("unsend", m.id); }, "danger");
+  add("Cancel");
+  $("menu").classList.remove("hide");
+}
+$("menu").onclick = e => { if (e.target === $("menu")) $("menu").classList.add("hide"); };
+
+// ----- view-once snaps -----
+async function openSnap(id) {
+  const r = await fetch("/api/snap/" + id + "/open", { method: "POST", headers: { "x-token": tok } }).catch(() => null);
+  if (!r || !r.ok) return;
+  const d = await r.json(), v = $("viewer"); v.textContent = "";
+  const el = document.createElement(d.kind === "vid" ? "video" : "img");
+  el.src = "/snap/" + id + "?t=" + tok;
+  if (d.kind === "vid") { el.autoplay = true; el.playsInline = true; el.controls = false; el.setAttribute("controlsList", "nodownload noremoteplayback"); el.disablePictureInPicture = true; }
+  el.draggable = false; el.oncontextmenu = e => e.preventDefault();
+  const hint = document.createElement("small"); hint.textContent = "Tap to close. It will be gone afterwards.";
+  v.append(el, hint); v.classList.remove("hide");
+  v.onclick = () => { v.classList.add("hide"); el.removeAttribute("src"); v.textContent = ""; fetch("/api/snap/" + id + "/done", { method: "POST", headers: { "x-token": tok } }).catch(() => {}); };
+}
+
+// ----- sending -----
+function sendText() { const v = $("t").value.trim(); if (!v || !sock) return; sock.emit("send", v); $("t").value = ""; }
+$("sd").onclick = sendText;
+$("t").onkeydown = e => { if (e.key === "Enter") sendText(); };
+$("t").oninput = () => { const n = Date.now(); if (sock && n - lastType > 2000) { lastType = n; sock.emit("typing"); } };
+$("once").onclick = () => { onceMode = !onceMode; $("once").classList.toggle("on", onceMode); };
+$("at").onclick = () => $("f").click();
+$("cb").onclick = () => $("cam").click();
+async function upload(input) {
+  const f = input.files[0]; input.value = "";
+  if (!f) return;
+  if (f.size > 50 * 1024 * 1024) { alert("Max file size is 50 MB."); return; }
+  const fd = new FormData(); fd.append("once", onceMode ? "1" : "0"); fd.append("file", f);
+  onceMode = false; $("once").classList.remove("on");
+  $("at").textContent = "⏳";
+  try { const r = await fetch("/api/upload", { method: "POST", headers: { "x-token": tok }, body: fd }); if (!r.ok) alert("Upload failed."); }
+  catch (e) { alert("Upload failed."); }
+  $("at").textContent = "📎";
+}
+$("f").onchange = () => upload($("f"));
+$("cam").onchange = () => upload($("cam"));
+</script>
+</body></html>

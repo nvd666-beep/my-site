@@ -1,0 +1,25 @@
+DAILY USE
+1. Double-click start-site.bat (in the private-chat folder).
+2. Two windows open. Keep both open.
+3. In the "Tunnel" window, copy the link ending in trycloudflare.com.
+4. Send her the link. She taps the search icon and types her code.
+5. You open the same link and type your admin code.
+To stop: close both windows.
+
+IMPORTANT
+- The link changes every time you start the tunnel. Send her the new one.
+- The site is only up while the laptop is on, awake, online, and both windows are open.
+- Never share your admin code, your .env file, or your bot token.
+- Lock your Windows laptop when you walk away (Windows key + L).
+
+IF SOMETHING BREAKS
+- "localhost refused to connect": the Chat server window is closed. Run start-site.bat again.
+- She says the link does not open: the tunnel link changed or the Tunnel window is closed.
+- A code does not work: you may have typed a wrong code 8 times in a minute. Wait 1 minute.
+- Codes are in the .env file. After editing .env, close both windows and run start-site.bat.
+- No Telegram alert: check TELEGRAM_BOT_TOKEN (long text with a colon) and TELEGRAM_CHAT_ID (numbers only).
+- Upload fails: the limit is 50 MB per file.
+
+BACKUP
+Double-click backup.bat. It copies the data folder into a backups folder with the date and time.
+To restore: close the site, delete the data folder, copy a backup folder back and rename it to data.

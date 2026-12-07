@@ -1,12 +1,14 @@
-﻿require('dotenv').config();
+require('dotenv').config();
 const path = require('path');
-const fs = require('fs');
 const crypto = require('crypto');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
-const Database = require('better-sqlite3');
+const { Pool, types } = require('pg');
 const multer = require('multer');
+
+// BIGINT columns (timestamps) come back as strings by default. Keep them numeric.
+types.setTypeParser(20, v => (v === null ? null : Number(v)));
 
 // ---------- config ----------
 const PORT = process.env.PORT || 3000;
@@ -16,70 +18,120 @@ if (!ADMIN_CODE || ADMIN_CODE === HER_CODE) {
   console.error('Set an ADMIN_CODE in .env that is different from HER_CODE.');
   process.exit(1);
 }
-const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
-const UP = path.join(DATA, 'uploads');
-fs.mkdirSync(UP, { recursive: true });
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) {
+  console.error('Set DATABASE_URL to your PostgreSQL connection string.');
+  process.exit(1);
+}
 
 const DISAPPEAR = [1000, 3600000, 172800000, 604800000, 2592000000, 0]; // 1s,1h,2d,7d,1mo,off
-const ICONS = ['ðŸ’¬', 'ðŸ’œ', 'ðŸŒ™', 'â­', 'ðŸ”¥', 'ðŸ¦‹', 'ðŸŒ¸', 'ðŸ±'];
 const WP_COUNT = 6;
 const SNAP_WINDOW = 60 * 1000; // a view-once snap can be loaded for 60s after it is opened
 const DEF_THEME = {
-  admin: { color: '#1e90ff', wp: 0, icon: 'ðŸ’¬', name: '' },
-  her: { color: '#ff4d8d', wp: 0, icon: 'ðŸ’œ', name: '' },
+  admin: { color: '#1e90ff', wp: 0, icon: '💬', name: '' },
+  her: { color: '#ff4d8d', wp: 0, icon: '💜', name: '' },
 };
 const otherRole = r => (r === 'admin' ? 'her' : 'admin');
 
 // ---------- database ----------
-const db = new Database(path.join(DATA, 'chat.db'));
-db.exec(`
-CREATE TABLE IF NOT EXISTS messages(
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  sender TEXT NOT NULL, kind TEXT NOT NULL, body TEXT,
-  file TEXT, name TEXT, mime TEXT,
-  created INTEGER NOT NULL, expires INTEGER,
-  once INTEGER DEFAULT 0, viewed INTEGER, likes TEXT DEFAULT '[]', saved INTEGER DEFAULT 0,
-  reply_to INTEGER, edited INTEGER DEFAULT 0, forwarded INTEGER DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
-`);
-for (const sql of [
-  'ALTER TABLE messages ADD COLUMN once INTEGER DEFAULT 0',
-  'ALTER TABLE messages ADD COLUMN viewed INTEGER',
-  "ALTER TABLE messages ADD COLUMN likes TEXT DEFAULT '[]'",
-  'ALTER TABLE messages ADD COLUMN saved INTEGER DEFAULT 0',
-  'ALTER TABLE messages ADD COLUMN reply_to INTEGER',
-  'ALTER TABLE messages ADD COLUMN edited INTEGER DEFAULT 0',
-  'ALTER TABLE messages ADD COLUMN forwarded INTEGER DEFAULT 0',
-]) { try { db.exec(sql); } catch (e) { /* column already there */ } }
+const pool = new Pool({
+  connectionString: DATABASE_URL,
+  ssl: { rejectUnauthorized: false },
+});
+pool.on('error', err => console.error('PostgreSQL pool error:', err.message));
 
-const getSetting = (k, d) => {
-  const r = db.prepare('SELECT v FROM settings WHERE k=?').get(k);
-  return r ? JSON.parse(r.v) : d;
+const q = (text, params) => pool.query(text, params);
+const one = async (text, params) => (await pool.query(text, params)).rows[0] || null;
+
+const MSG_COLS = 'id,sender,kind,body,file,name,mime,created,expires,once,viewed,likes,saved,reply_to,edited,forwarded';
+
+async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS messages(
+      id SERIAL PRIMARY KEY,
+      sender TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      body TEXT,
+      file TEXT,
+      name TEXT,
+      mime TEXT,
+      created BIGINT NOT NULL,
+      expires BIGINT,
+      once INTEGER DEFAULT 0,
+      viewed BIGINT,
+      likes TEXT DEFAULT '[]',
+      saved INTEGER DEFAULT 0,
+      reply_to INTEGER,
+      edited INTEGER DEFAULT 0,
+      forwarded INTEGER DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS settings(
+      k TEXT PRIMARY KEY,
+      v TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS files(
+      name TEXT PRIMARY KEY,
+      mime TEXT NOT NULL,
+      data BYTEA NOT NULL,
+      created BIGINT NOT NULL
+    );
+  `);
+  for (const sql of [
+    'ALTER TABLE messages ADD COLUMN IF NOT EXISTS once INTEGER DEFAULT 0',
+    'ALTER TABLE messages ADD COLUMN IF NOT EXISTS viewed BIGINT',
+    "ALTER TABLE messages ADD COLUMN IF NOT EXISTS likes TEXT DEFAULT '[]'",
+    'ALTER TABLE messages ADD COLUMN IF NOT EXISTS saved INTEGER DEFAULT 0',
+    'ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to INTEGER',
+    'ALTER TABLE messages ADD COLUMN IF NOT EXISTS edited INTEGER DEFAULT 0',
+    'ALTER TABLE messages ADD COLUMN IF NOT EXISTS forwarded INTEGER DEFAULT 0',
+  ]) {
+    await pool.query(sql);
+  }
+  await pool.query('CREATE INDEX IF NOT EXISTS messages_created_idx ON messages(created)');
+  await pool.query('CREATE INDEX IF NOT EXISTS messages_file_idx ON messages(file)');
+  await pool.query('CREATE INDEX IF NOT EXISTS messages_expires_idx ON messages(expires)');
+}
+
+const getSetting = async (k, d) => {
+  const r = await one('SELECT v FROM settings WHERE k=$1', [k]);
+  if (!r) return d;
+  try { return JSON.parse(r.v); } catch (e) { return d; }
 };
 const setSetting = (k, v) =>
-  db.prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run(k, JSON.stringify(v));
+  q('INSERT INTO settings(k,v) VALUES($1,$2) ON CONFLICT (k) DO UPDATE SET v=EXCLUDED.v', [k, JSON.stringify(v)]);
+
 const DEF_PROFILE = { name: '', about: '', avatar: '' };
-const getProfile = role => {
-  const p = Object.assign({}, DEF_PROFILE, getSetting('profile:' + role, {}));
+const getProfile = async role => {
+  const p = Object.assign({}, DEF_PROFILE, await getSetting('profile:' + role, {}));
   // keep backward compat with theme name
-  const t = getSetting('theme:' + role, {});
+  const t = await getSetting('theme:' + role, {});
   if (!p.name && t.name) p.name = t.name;
   return p;
 };
-const publicSettings = () => ({
-  disappear: getSetting('disappear', 0),
-  themes: {
-    admin: Object.assign({}, DEF_THEME.admin, getSetting('theme:admin', {})),
-    her: Object.assign({}, DEF_THEME.her, getSetting('theme:her', {})),
-  },
-  profiles: {
-    admin: getProfile('admin'),
-    her: getProfile('her'),
-  },
-  seen: { admin: getSetting('seen:admin', 0), her: getSetting('seen:her', 0) },
-});
-const getRow = id => db.prepare('SELECT * FROM messages WHERE id=?').get(id);
+const publicSettings = async () => {
+  const [disappear, themeAdmin, themeHer, profileAdmin, profileHer, seenAdmin, seenHer] = await Promise.all([
+    getSetting('disappear', 0),
+    getSetting('theme:admin', {}),
+    getSetting('theme:her', {}),
+    getProfile('admin'),
+    getProfile('her'),
+    getSetting('seen:admin', 0),
+    getSetting('seen:her', 0),
+  ]);
+  return {
+    disappear,
+    themes: {
+      admin: Object.assign({}, DEF_THEME.admin, themeAdmin),
+      her: Object.assign({}, DEF_THEME.her, themeHer),
+    },
+    profiles: {
+      admin: profileAdmin,
+      her: profileHer,
+    },
+    seen: { admin: seenAdmin, her: seenHer },
+  };
+};
+const getRow = id => one(`SELECT ${MSG_COLS} FROM messages WHERE id=$1`, [id]);
 const rowToMsg = r => ({
   id: r.id, sender: r.sender, kind: r.kind, body: r.body, created: r.created,
   file: r.once ? null : r.file, // view-once files are never exposed by name
@@ -91,10 +143,24 @@ const rowToMsg = r => ({
   edited: !!r.edited,
   forwarded: !!r.forwarded,
 });
-const msgForEmit = r => {
+const replyInfo = async id => {
+  if (!id) return null;
+  const r = await getRow(id);
+  if (!r) return null;
+  return { id: r.id, sender: r.sender, kind: r.kind, body: r.body, name: r.name };
+};
+const msgForEmit = async r => {
   const m = rowToMsg(r);
-  if (r.reply_to) m.reply = replyInfo(r.reply_to);
+  if (r.reply_to) m.reply = await replyInfo(r.reply_to);
   return m;
+};
+
+// ---------- files (stored in PostgreSQL so they survive restarts) ----------
+const addFile = (name, mime, data) =>
+  q('INSERT INTO files(name,mime,data,created) VALUES($1,$2,$3,$4)', [name, mime || 'application/octet-stream', data, Date.now()]);
+const removeFiles = async names => {
+  const list = (names || []).filter(Boolean);
+  if (list.length) await q('DELETE FROM files WHERE name = ANY($1::text[])', [list]);
 };
 
 // ---------- sessions (no accounts: the code is the key) ----------
@@ -138,8 +204,10 @@ app.use((req, res, next) => {
   });
   next();
 });
-app.use(express.json({ limit: '10kb' }));
+app.use(express.json({ limit: '5mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+
+const asyncHandler = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 const auth = (req, res, next) => {
   const s = getSession(req.get('x-token'));
@@ -163,131 +231,156 @@ app.post('/api/exit', (req, res) => {
   res.sendStatus(204);
 });
 
-// ---------- media: stored on the server only, never cached by the browser ----------
+// ---------- media: stored in PostgreSQL, never cached by the browser ----------
 const IMG = /^image\/(png|jpe?g|gif|webp)$/;
 const VID = /^video\/(mp4|webm|quicktime)$/;
 const AUD = /^audio\/(webm|ogg|mp4|mpeg|mp3|wav|aac|m4a|x-m4a)$/;
 const FILE_RE = /^[a-f0-9]{32}(\.[a-z0-9]{1,8})?$/;
+
+const safeExt = name => {
+  let ext = path.extname(String(name || '')).toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 9);
+  if (ext === '.') ext = '';
+  return ext;
+};
+
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: UP,
-    filename: (req, file, cb) => {
-      let ext = path.extname(file.originalname).toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 9);
-      if (ext === '.') ext = '';
-      cb(null, crypto.randomBytes(16).toString('hex') + ext);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 50 * 1024 * 1024, files: 1 },
+});
+const avatarUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
 });
 const noStore = res => res.set({ 'Cache-Control': 'no-store, private', Pragma: 'no-cache' });
 
 app.post('/api/upload', auth, (req, res) => {
-  upload.single('file')(req, res, err => {
-    if (err || !req.file) return res.status(400).send('Upload failed (max 50 MB).');
-    const f = req.file;
-    const kind = IMG.test(f.mimetype) ? 'img' : VID.test(f.mimetype) ? 'vid' : AUD.test(f.mimetype) ? 'aud' : 'file';
-    const replyTo = req.body && /^\d+$/.test(String(req.body.replyTo)) ? +req.body.replyTo : null;
-    createMessage(req.sess.role, {
-      kind,
-      file: f.filename,
-      name: String(f.originalname).slice(0, 120),
-      mime: kind === 'file' ? 'application/octet-stream' : f.mimetype,
-      once: (kind === 'img' || kind === 'vid') && req.body && req.body.once === '1' ? 1 : 0,
-      replyTo,
-    });
-    res.sendStatus(204);
+  upload.single('file')(req, res, async err => {
+    try {
+      if (err || !req.file) return res.status(400).send('Upload failed (max 50 MB).');
+      const f = req.file;
+      const kind = IMG.test(f.mimetype) ? 'img' : VID.test(f.mimetype) ? 'vid' : AUD.test(f.mimetype) ? 'aud' : 'file';
+      const replyTo = req.body && /^\d+$/.test(String(req.body.replyTo)) ? +req.body.replyTo : null;
+      const fname = crypto.randomBytes(16).toString('hex') + safeExt(f.originalname);
+      await addFile(fname, f.mimetype, f.buffer);
+      await createMessage(req.sess.role, {
+        kind,
+        file: fname,
+        name: String(f.originalname).slice(0, 120),
+        mime: kind === 'file' ? 'application/octet-stream' : f.mimetype,
+        once: (kind === 'img' || kind === 'vid') && req.body && req.body.once === '1' ? 1 : 0,
+        replyTo,
+      });
+      res.sendStatus(204);
+    } catch (e) {
+      console.error('Upload error:', e);
+      res.sendStatus(500);
+    }
   });
 });
 
+// Avatar: accepts either a Base64 data URL as JSON {avatar} or a multipart image.
+// The data URL itself is stored in PostgreSQL, so no file on disk is needed.
+const AVATAR_RE = /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i;
 app.post('/api/avatar', auth, (req, res) => {
-  upload.single('file')(req, res, err => {
-    if (err || !req.file) return res.status(400).send('Upload failed (max 50 MB).');
-    if (!IMG.test(req.file.mimetype)) { fs.unlink(path.join(UP, req.file.filename), () => {}); return res.status(400).send('Avatar must be an image.'); }
+  const saveAvatar = async dataUrl => {
+    if (!dataUrl || typeof dataUrl !== 'string' || dataUrl.length > 2500000 || !AVATAR_RE.test(dataUrl)) {
+      return res.status(400).send('Avatar must be an image.');
+    }
     const role = req.sess.role;
-    const prev = getProfile(role);
-    if (prev.avatar && prev.avatar !== req.file.filename) fs.unlink(path.join(UP, prev.avatar), () => {});
-    const next = Object.assign({}, prev, { avatar: req.file.filename });
-    setSetting('profile:' + role, next);
-    io.emit('settings', publicSettings());
-    res.json({ avatar: req.file.filename });
+    const prev = await getProfile(role);
+    const next = Object.assign({}, prev, { avatar: dataUrl });
+    await setSetting('profile:' + role, next);
+    io.emit('settings', await publicSettings());
+    res.json({ avatar: dataUrl });
+  };
+
+  if (req.is('application/json')) {
+    saveAvatar(req.body && req.body.avatar).catch(e => {
+      console.error('Avatar error:', e);
+      if (!res.headersSent) res.sendStatus(500);
+    });
+    return;
+  }
+
+  avatarUpload.single('file')(req, res, async err => {
+    try {
+      if (err || !req.file) return res.status(400).send('Upload failed (max 10 MB).');
+      if (!IMG.test(req.file.mimetype)) return res.status(400).send('Avatar must be an image.');
+      const dataUrl = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
+      await saveAvatar(dataUrl);
+    } catch (e) {
+      console.error('Avatar error:', e);
+      if (!res.headersSent) res.sendStatus(500);
+    }
   });
 });
 
-app.get('/media/:file', (req, res) => {
+app.get('/media/:file', asyncHandler(async (req, res) => {
   if (!getSession(req.query.t || req.get('x-token'))) return res.sendStatus(401);
   if (!FILE_RE.test(req.params.file)) return res.sendStatus(404);
-  const r = db.prepare('SELECT * FROM messages WHERE file=?').get(req.params.file);
-  let allowed = false, mime = 'application/octet-stream', name = 'file', kind = 'file';
-  if (r && !r.once) { allowed = true; mime = r.mime; name = r.name || 'file'; kind = r.kind; }
-  else {
-    const ap = [getProfile('admin').avatar, getProfile('her').avatar];
-    if (ap.includes(req.params.file)) { allowed = true; mime = 'image/jpeg'; kind = 'img'; }
-  }
-  if (!allowed) return res.sendStatus(404);
+  const r = await one('SELECT kind,mime,name,once FROM messages WHERE file=$1', [req.params.file]);
+  if (!r || r.once) return res.sendStatus(404);
+  const f = await one('SELECT mime,data FROM files WHERE name=$1', [req.params.file]);
+  if (!f) return res.sendStatus(404);
   noStore(res);
-  const fpath = path.join(UP, req.params.file);
-  if (kind === 'file') {
-    res.attachment(name);
+  if (r.kind === 'file') {
+    res.attachment(r.name || 'file');
     res.set('Content-Type', 'application/octet-stream');
   } else {
-    // detect mime from extension for avatars
-    if (!r) {
-      const ext = path.extname(req.params.file).toLowerCase();
-      mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : ext === '.gif' ? 'image/gif' : 'image/jpeg';
-    }
-    res.set('Content-Type', mime);
+    res.set('Content-Type', f.mime || r.mime || 'application/octet-stream');
   }
-  res.sendFile(req.params.file, { root: UP, cacheControl: false, etag: false, lastModified: false });
-});
+  res.send(f.data);
+}));
 
 // ---------- view-once snaps ----------
-function burnSnap(r) {
-  if (r.file) fs.unlink(path.join(UP, r.file), () => {});
-  db.prepare('UPDATE messages SET file=NULL WHERE id=?').run(r.id);
-  io.emit('upd', msgForEmit(getRow(r.id)));
+async function burnSnap(r) {
+  if (r.file) await removeFiles([r.file]);
+  await q('UPDATE messages SET file=NULL WHERE id=$1', [r.id]);
+  const next = await getRow(r.id);
+  if (next) io.emit('upd', await msgForEmit(next));
 }
-const snapFor = (id, role) => {
-  const r = getRow(id);
+const snapFor = async (id, role) => {
+  const r = await getRow(id);
   return r && r.once && r.sender !== role ? r : null;
 };
-app.post('/api/snap/:id/open', auth, (req, res) => {
-  const r = snapFor(+req.params.id, req.sess.role);
+app.post('/api/snap/:id/open', auth, asyncHandler(async (req, res) => {
+  const r = await snapFor(+req.params.id, req.sess.role);
   if (!r || !r.file) return res.sendStatus(404);
   if (r.viewed) return res.sendStatus(410);
-  db.prepare('UPDATE messages SET viewed=? WHERE id=?').run(Date.now(), r.id);
-  io.emit('upd', msgForEmit(getRow(r.id)));
+  await q('UPDATE messages SET viewed=$1 WHERE id=$2', [Date.now(), r.id]);
+  io.emit('upd', await msgForEmit(await getRow(r.id)));
   res.json({ kind: r.kind });
-});
-app.get('/snap/:id', (req, res) => {
+}));
+app.get('/snap/:id', asyncHandler(async (req, res) => {
   const s = getSession(req.query.t);
   if (!s) return res.sendStatus(401);
-  const r = snapFor(+req.params.id, s.role);
+  const r = await snapFor(+req.params.id, s.role);
   if (!r || !r.file || !r.viewed || Date.now() - r.viewed > SNAP_WINDOW) return res.sendStatus(403);
+  const f = await one('SELECT mime,data FROM files WHERE name=$1', [r.file]);
+  if (!f) return res.sendStatus(404);
   noStore(res);
-  res.set('Content-Type', r.mime);
-  res.sendFile(r.file, { root: UP, cacheControl: false, etag: false, lastModified: false });
-});
-app.post('/api/snap/:id/done', auth, (req, res) => {
-  const r = snapFor(+req.params.id, req.sess.role);
-  if (r && r.file && r.viewed) burnSnap(r);
+  res.set('Content-Type', f.mime || r.mime || 'application/octet-stream');
+  res.send(f.data);
+}));
+app.post('/api/snap/:id/done', auth, asyncHandler(async (req, res) => {
+  const r = await snapFor(+req.params.id, req.sess.role);
+  if (r && r.file && r.viewed) await burnSnap(r);
   res.sendStatus(204);
-});
+}));
 
 // ---------- messages ----------
-function replyInfo(id) {
-  if (!id) return null;
-  const r = getRow(id);
-  if (!r) return null;
-  return { id: r.id, sender: r.sender, kind: r.kind, body: r.body, name: r.name };
-}
-function createMessage(sender, o) {
-  const d = getSetting('disappear', 0);
+async function createMessage(sender, o) {
+  const d = await getSetting('disappear', 0);
   const now = Date.now();
-  const replyTo = (o.replyTo && getRow(o.replyTo)) ? o.replyTo : null;
-  const info = db
-    .prepare('INSERT INTO messages(sender,kind,body,file,name,mime,created,expires,once,reply_to,forwarded) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-    .run(sender, o.kind, o.body || null, o.file || null, o.name || null, o.mime || null, now, d ? now + d : null, o.once || 0, replyTo, o.forwarded ? 1 : 0);
-  const msg = msgForEmit(getRow(info.lastInsertRowid));
+  let replyTo = null;
+  if (o.replyTo && await getRow(o.replyTo)) replyTo = o.replyTo;
+  const r = await one(
+    `INSERT INTO messages(sender,kind,body,file,name,mime,created,expires,once,reply_to,forwarded)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+     RETURNING ${MSG_COLS}`,
+    [sender, o.kind, o.body || null, o.file || null, o.name || null, o.mime || null, now, d ? now + d : null, o.once || 0, replyTo, o.forwarded ? 1 : 0]
+  );
+  const msg = await msgForEmit(r);
   io.emit('msg', msg);
   if (sender === 'her') alertAdmin();
   return msg;
@@ -304,13 +397,21 @@ function alertAdmin() {
   fetch(`https://api.telegram.org/bot${T}/sendMessage`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ chat_id: C, text: 'ðŸ”” New message on the site' }),
+    body: JSON.stringify({ chat_id: C, text: '🔔 New message on the site' }),
   }).catch(() => {});
 }
 
 // ---------- sockets ----------
 const online = { admin: 0, her: 0 };
 const sendPresence = () => io.emit('presence', { admin: online.admin > 0, her: online.her > 0 });
+const sockSafe = fn => (...args) => {
+  try {
+    const r = fn(...args);
+    if (r && typeof r.catch === 'function') r.catch(err => console.error('Socket error:', err));
+  } catch (err) {
+    console.error('Socket error:', err);
+  }
+};
 
 io.use((socket, next) => {
   const s = getSession(socket.handshake.auth && socket.handshake.auth.token);
@@ -325,21 +426,30 @@ io.on('connection', socket => {
   online[role]++;
   sendPresence();
 
-  const cleared = getSetting('cleared:' + role, 0);
-  socket.emit('init', {
-    role,
-    messages: db.prepare('SELECT * FROM messages WHERE created>? ORDER BY id').all(cleared).map(r => {
+  (async () => {
+    const cleared = await getSetting('cleared:' + role, 0);
+    const rows = (await q(`SELECT ${MSG_COLS} FROM messages WHERE created>$1 ORDER BY id`, [cleared])).rows;
+    const messages = [];
+    for (const r of rows) {
       const m = rowToMsg(r);
-      if (r.reply_to) m.reply = replyInfo(r.reply_to);
-      return m;
-    }),
-    settings: publicSettings(),
-    online: { admin: online.admin > 0, her: online.her > 0 },
+      if (r.reply_to) m.reply = await replyInfo(r.reply_to);
+      messages.push(m);
+    }
+    socket.emit('init', {
+      role,
+      messages,
+      settings: await publicSettings(),
+      online: { admin: online.admin > 0, her: online.her > 0 },
+    });
+  })().catch(err => console.error('Init error:', err));
+
+  socket.on('disconnect', () => {
+    online[role] = Math.max(0, online[role] - 1);
+    sendPresence();
+    socket.to('r:' + otherRole(role)).emit('call:end', { from: role, reason: 'disconnect' });
   });
 
-  socket.on('disconnect', () => { online[role] = Math.max(0, online[role] - 1); sendPresence(); socket.to('r:' + otherRole(role)).emit('call:end', { from: role, reason: 'disconnect' }); });
-
-  socket.on('send', data => {
+  socket.on('send', sockSafe(async data => {
     let text = '', replyTo = null, sticker = null, gif = null;
     if (typeof data === 'string') text = data;
     else if (data && typeof data === 'object') {
@@ -348,129 +458,135 @@ io.on('connection', socket => {
       sticker = typeof data.sticker === 'string' ? data.sticker.slice(0, 16) : null;
       gif = typeof data.gif === 'string' ? data.gif.slice(0, 500) : null;
     }
-    if (sticker) { createMessage(role, { kind: 'sticker', body: sticker, replyTo }); return; }
-    if (gif && /^https?:\/\//i.test(gif)) { createMessage(role, { kind: 'gif', body: gif, replyTo }); return; }
+    if (sticker) { await createMessage(role, { kind: 'sticker', body: sticker, replyTo }); return; }
+    if (gif && /^https?:\/\//i.test(gif)) { await createMessage(role, { kind: 'gif', body: gif, replyTo }); return; }
     text = text.trim().slice(0, 4000);
-    if (text) createMessage(role, { kind: 'text', body: text, replyTo });
-  });
+    if (text) await createMessage(role, { kind: 'text', body: text, replyTo });
+  }));
 
   socket.on('typing', () => socket.broadcast.emit('typing', role));
 
-  socket.on('seen', id => {
-    if (!Number.isInteger(id) || id <= getSetting('seen:' + role, 0)) return;
-    setSetting('seen:' + role, id);
+  socket.on('seen', sockSafe(async id => {
+    if (!Number.isInteger(id)) return;
+    if (id <= await getSetting('seen:' + role, 0)) return;
+    await setSetting('seen:' + role, id);
     io.emit('seen', { role, id });
-  });
+  }));
 
-  socket.on('like', id => {
-    const r = Number.isInteger(id) && getRow(id);
+  socket.on('like', sockSafe(async id => {
+    if (!Number.isInteger(id)) return;
+    const r = await getRow(id);
     if (!r) return;
     let l = JSON.parse(r.likes || '[]');
     l = l.includes(role) ? l.filter(x => x !== role) : l.concat(role);
-    db.prepare('UPDATE messages SET likes=? WHERE id=?').run(JSON.stringify(l), r.id);
-    io.emit('upd', msgForEmit(getRow(r.id)));
-  });
+    await q('UPDATE messages SET likes=$1 WHERE id=$2', [JSON.stringify(l), r.id]);
+    io.emit('upd', await msgForEmit(await getRow(r.id)));
+  }));
 
   // "Save in chat": a saved message is kept even when auto-delete is on.
-  socket.on('save', id => {
-    const r = Number.isInteger(id) && getRow(id);
+  socket.on('save', sockSafe(async id => {
+    if (!Number.isInteger(id)) return;
+    const r = await getRow(id);
     if (!r || r.once) return;
-    const d = getSetting('disappear', 0);
-    if (r.saved) db.prepare('UPDATE messages SET saved=0, expires=? WHERE id=?').run(d ? Date.now() + d : null, r.id);
-    else db.prepare('UPDATE messages SET saved=1, expires=NULL WHERE id=?').run(r.id);
-    io.emit('upd', msgForEmit(getRow(r.id)));
-  });
+    const d = await getSetting('disappear', 0);
+    if (r.saved) await q('UPDATE messages SET saved=0, expires=$1 WHERE id=$2', [d ? Date.now() + d : null, r.id]);
+    else await q('UPDATE messages SET saved=1, expires=NULL WHERE id=$1', [r.id]);
+    io.emit('upd', await msgForEmit(await getRow(r.id)));
+  }));
 
   // Delete for everyone (any message in the chat).
-  socket.on('unsend', id => {
-    const r = Number.isInteger(id) && getRow(id);
+  socket.on('unsend', sockSafe(async id => {
+    if (!Number.isInteger(id)) return;
+    const r = await getRow(id);
     if (!r) return;
-    db.prepare('DELETE FROM messages WHERE id=?').run(r.id);
-    if (r.file) fs.unlink(path.join(UP, r.file), () => {});
+    await q('DELETE FROM messages WHERE id=$1', [r.id]);
+    if (r.file) await removeFiles([r.file]);
     io.emit('removed', [r.id]);
-  });
+  }));
 
-  socket.on('deleteMany', ids => {
+  socket.on('deleteMany', sockSafe(async ids => {
     if (!Array.isArray(ids)) return;
-    const del = db.prepare('DELETE FROM messages WHERE id=?');
-    const removed = [];
+    const removed = [], files = [];
     for (const id of ids.slice(0, 200)) {
       if (!Number.isInteger(id)) continue;
-      const r = getRow(id);
+      const r = await getRow(id);
       if (!r) continue;
-      del.run(r.id);
-      if (r.file) fs.unlink(path.join(UP, r.file), () => {});
+      await q('DELETE FROM messages WHERE id=$1', [r.id]);
+      if (r.file) files.push(r.file);
       removed.push(r.id);
     }
+    await removeFiles(files);
     if (removed.length) io.emit('removed', removed);
-  });
+  }));
 
-  socket.on('edit', data => {
+  socket.on('edit', sockSafe(async data => {
     if (!data || !Number.isInteger(data.id) || typeof data.text !== 'string') return;
-    const r = getRow(data.id);
+    const r = await getRow(data.id);
     if (!r || r.sender !== role || r.kind !== 'text' || r.once) return;
     const text = data.text.trim().slice(0, 4000);
     if (!text) return;
-    db.prepare('UPDATE messages SET body=?, edited=1 WHERE id=?').run(text, r.id);
-    io.emit('upd', msgForEmit(getRow(r.id)));
-  });
+    await q('UPDATE messages SET body=$1, edited=1 WHERE id=$2', [text, r.id]);
+    io.emit('upd', await msgForEmit(await getRow(r.id)));
+  }));
 
-  socket.on('forward', data => {
+  socket.on('forward', sockSafe(async data => {
     if (!data || !Array.isArray(data.ids)) return;
     const ids = data.ids.filter(Number.isInteger).slice(0, 100);
     for (const id of ids) {
-      const r = getRow(id);
+      const r = await getRow(id);
       if (!r || r.once) continue;
       if (r.kind === 'text') {
-        if (r.body) createMessage(role, { kind: 'text', body: r.body, forwarded: true });
+        if (r.body) await createMessage(role, { kind: 'text', body: r.body, forwarded: true });
       } else if (r.file) {
         // copy the file so the forwarded message has its own backing
-        const ext = path.extname(r.file);
-        const nf = crypto.randomBytes(16).toString('hex') + ext;
-        try {
-          fs.copyFileSync(path.join(UP, r.file), path.join(UP, nf));
-          createMessage(role, { kind: r.kind, file: nf, name: r.name, mime: r.mime, forwarded: true });
-        } catch (e) { /* source missing, skip */ }
+        const f = await one('SELECT mime,data FROM files WHERE name=$1', [r.file]);
+        if (f) {
+          const nf = crypto.randomBytes(16).toString('hex') + safeExt(r.file);
+          await addFile(nf, f.mime, f.data);
+          await createMessage(role, { kind: r.kind, file: nf, name: r.name, mime: r.mime, forwarded: true });
+        }
       }
     }
-  });
+  }));
 
   // "Clear conversation" hides history for this person only.
-  socket.on('clear', () => {
-    setSetting('cleared:' + role, Date.now());
+  socket.on('clear', sockSafe(async () => {
+    await setSetting('cleared:' + role, Date.now());
     io.to('r:' + role).emit('cleared');
-  });
+  }));
 
-  socket.on('disappear', v => {
+  socket.on('disappear', sockSafe(async v => {
     if (!DISAPPEAR.includes(v)) return;
-    setSetting('disappear', v);
-    io.emit('settings', publicSettings());
-  });
+    await setSetting('disappear', v);
+    io.emit('settings', await publicSettings());
+  }));
 
-  socket.on('theme', t => {
-    if (!t || !/^#[0-9a-f]{6}$/i.test(t.color) || !ICONS.includes(t.icon)) return;
+  socket.on('theme', sockSafe(async t => {
+    if (!t || !/^#[0-9a-f]{6}$/i.test(t.color)) return;
+    if (typeof t.icon !== 'string' || !t.icon.trim()) return;
+    const icon = Array.from(t.icon.trim()).slice(0, 4).join('');
     const wp = Number.isInteger(t.wp) && t.wp >= 0 && t.wp < WP_COUNT ? t.wp : 0;
     const name = typeof t.name === 'string' ? t.name.trim().slice(0, 20) : '';
-    setSetting('theme:' + role, { color: t.color, wp, icon: t.icon, name });
+    await setSetting('theme:' + role, { color: t.color, wp, icon, name });
     // keep profile name in sync for backward compat
-    const p = getProfile(role);
-    if (name && p.name !== name) { p.name = name; setSetting('profile:' + role, p); }
-    io.emit('settings', publicSettings());
-  });
+    const p = await getProfile(role);
+    if (name && p.name !== name) { p.name = name; await setSetting('profile:' + role, p); }
+    io.emit('settings', await publicSettings());
+  }));
 
-  socket.on('profile', data => {
+  socket.on('profile', sockSafe(async data => {
     if (!data || typeof data !== 'object') return;
-    const prev = getProfile(role);
+    const prev = await getProfile(role);
     const name = typeof data.name === 'string' ? data.name.trim().slice(0, 30) : prev.name;
     const about = typeof data.about === 'string' ? data.about.trim().slice(0, 120) : prev.about;
     const next = { name, about, avatar: prev.avatar || '' };
-    setSetting('profile:' + role, next);
+    await setSetting('profile:' + role, next);
     // also sync theme name
-    const th = Object.assign({}, DEF_THEME[role], getSetting('theme:' + role, {}));
+    const th = Object.assign({}, DEF_THEME[role], await getSetting('theme:' + role, {}));
     th.name = name;
-    setSetting('theme:' + role, th);
-    io.emit('settings', publicSettings());
-  });
+    await setSetting('theme:' + role, th);
+    io.emit('settings', await publicSettings());
+  }));
 
   // ---- 1:1 WebRTC call signaling ----
   const fwdCall = (ev) => socket.on(ev, data => {
@@ -481,27 +597,40 @@ io.on('connection', socket => {
   ['call:offer', 'call:answer', 'call:ice-candidate', 'call:reject', 'call:end'].forEach(fwdCall);
 });
 
-// Auto-delete: expired messages and their files are removed from the database AND the disk,
+// Auto-delete: expired messages and their files are removed from the database,
 // and opened snaps whose 60-second viewing window passed are burned.
-setInterval(() => {
-  const now = Date.now();
-  const rows = db.prepare('SELECT id,file FROM messages WHERE expires IS NOT NULL AND expires<=?').all(now);
-  if (rows.length) {
-    const del = db.prepare('DELETE FROM messages WHERE id=?');
-    for (const r of rows) {
-      del.run(r.id);
-      if (r.file) fs.unlink(path.join(UP, r.file), () => {});
+let cleaning = false;
+let tablesReady = false;
+setInterval(async () => {
+  if (!tablesReady || cleaning) return;
+  cleaning = true;
+  try {
+    const now = Date.now();
+    const rows = (await q('SELECT id,file FROM messages WHERE expires IS NOT NULL AND expires<=$1', [now])).rows;
+    if (rows.length) {
+      await q('DELETE FROM messages WHERE id = ANY($1::int[])', [rows.map(r => r.id)]);
+      await removeFiles(rows.map(r => r.file));
+      io.emit('removed', rows.map(r => r.id));
     }
-    io.emit('removed', rows.map(r => r.id));
+    const snaps = (await q(
+      `SELECT ${MSG_COLS} FROM messages WHERE once=1 AND file IS NOT NULL AND viewed IS NOT NULL AND viewed<=$1`,
+      [now - SNAP_WINDOW]
+    )).rows;
+    for (const r of snaps) await burnSnap(r);
+  } catch (e) {
+    console.error('Cleanup error:', e);
+  } finally {
+    cleaning = false;
   }
-  db.prepare('SELECT * FROM messages WHERE once=1 AND file IS NOT NULL AND viewed IS NOT NULL AND viewed<=?')
-    .all(now - SNAP_WINDOW).forEach(burnSnap);
 }, 500);
 
-server.listen(PORT, () => console.log(`Running on http://localhost:${PORT}`));
-
-
-
-
-
-
+initDb()
+  .then(() => {
+    tablesReady = true;
+    console.log('PostgreSQL connected; tables ready.');
+    server.listen(PORT, () => console.log(`Running on http://localhost:${PORT}`));
+  })
+  .catch(err => {
+    console.error('Failed to initialise database:', err);
+    process.exit(1);
+  });

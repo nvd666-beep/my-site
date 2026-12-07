@@ -201,7 +201,8 @@ input,textarea,select{font:inherit}
 #camBtn:hover{color:#dbdee1;background:#404249}
 #inputWrap{flex:1;display:flex;align-items:flex-end;gap:6px;background:#383a40;border-radius:24px;padding:6px 8px 6px 16px;min-width:0;border:1px solid #3f4147;box-shadow:0 1px 0 rgba(0,0,0,.2)}
 #inputWrap:focus-within{border-color:#5865F2;box-shadow:0 0 0 2px rgba(88,101,242,.2)}
-#t{flex:1;background:transparent;border:0;color:#f2f3f5;outline:0;font-size:16px;padding:8px 0;max-height:140px;resize:none;line-height:1.35;min-width:0}
+#t{flex:1;background:transparent;border:0;color:#f2f3f5;outline:0;font-size:16px;height:40px;line-height:22px;padding:9px 14px;box-sizing:border-box;resize:none;overflow:hidden;scrollbar-width:none;min-width:0}
+#t::-webkit-scrollbar{display:none}
 #t::placeholder{color:#949ba4}
 #micBtn{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:18px;color:#b5bac1;flex:none}
 #micBtn:hover{color:#dbdee1}
@@ -1574,7 +1575,7 @@ input,textarea,select{font:inherit}
   }
 
   // input / send
-  function autoSize(){ const t=$("t"); t.style.height="auto"; t.style.height=Math.min(t.scrollHeight,140)+"px"; }
+  function autoSize(){ const t=$("t"); t.style.height="40px"; }
   function updateSendVis(){ const has=$("t").value.trim().length>0 || editingId; $("sendBtn").classList.toggle("hide", !has); $("rightBtns").classList.toggle("hide", has); }
   $("t").addEventListener("input", ()=>{ autoSize(); updateSendVis(); if(sock && $("t").value && Date.now()-lastType>2000){ lastType=Date.now(); sock.emit("typing"); } });
   $("t").addEventListener("keydown", e=>{ if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); send(); } });

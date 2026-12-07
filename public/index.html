@@ -231,9 +231,11 @@ input,textarea,select{font:inherit}
 #gifSearch{width:100%;background:#1e1f22;border:1px solid #1a1a1c;color:#f2f3f5;padding:10px 12px;border-radius:8px;outline:0}
 #gifSearch:focus{border-color:#5865F2}
 .gifGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.gifItem{background:#1e1f22;border-radius:8px;overflow:hidden;cursor:pointer;min-height:90px;display:grid;place-items:center;border:1px solid #1f2023}
+.gifItem{background:#1e1f22;border-radius:8px;overflow:hidden;cursor:pointer;min-height:90px;display:grid;place-items:center;border:1px solid #1f2023;position:relative;padding:0}
 .gifItem img{width:100%;height:100px;object-fit:cover;display:block}
 .gifItem:hover{outline:2px solid #5865F2}
+.gifItem.stickerItem{background:linear-gradient(180deg,#2b2d31,#1e1f22);padding:8px;min-height:96px}
+.gifItem.stickerItem img{height:96px;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
 .gifFoot{font-size:11px;color:#949ba4;margin-top:10px;text-align:center}
 .xmini{width:28px;height:28px;border-radius:6px;background:#383a40;display:grid;place-items:center;font-size:14px}
 .sg{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
@@ -410,11 +412,11 @@ input,textarea,select{font:inherit}
   <div class="lb-top">
     <div class="lb-title">
       <b id="lbName">Wallpaper</b>
-      <span id="lbMeta">3840 x 2160 · 4K UHD</span>
+      <span id="lbMeta">3840 x 2160 Ã‚Â· 4K UHD</span>
     </div>
     <div class="lb-actions">
       <button class="lb-btn primary" id="lbDownload" type="button">Download</button>
-      <button class="lb-btn icon" id="lbClose" type="button" aria-label="Close">✕</button>
+      <button class="lb-btn icon" id="lbClose" type="button" aria-label="Close">Ã¢Å“â€¢</button>
     </div>
   </div>
   <div class="lb-body" id="lbBody">
@@ -437,8 +439,8 @@ input,textarea,select{font:inherit}
 
 <div id="chat" class="hide">
   <div id="top">
-    <button id="back" aria-label="Back">‹</button>
-    <div id="av">💬</div>
+    <button id="back" aria-label="Back">Ã¢â‚¬Â¹</button>
+    <div id="av">Ã°Å¸â€™Â¬</div>
     <div id="hd"><b id="nm">Chat</b><small id="st"></small></div>
     <div id="topActions">
       <button class="topic" id="voiceCallBtn" aria-label="Voice call" title="Voice call">
@@ -452,23 +454,23 @@ input,textarea,select{font:inherit}
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
         </button>
         <div id="dd" class="hide">
-          <button id="ddProfile"><span class="ico">👤</span><span>Profile</span></button>
-          <button id="ddSearch"><span class="ico">🔎</span><span>Search messages</span></button>
-          <button id="ddSelect"><span class="ico">☑</span><span>Select messages</span></button>
+          <button id="ddProfile"><span class="ico">Ã°Å¸â€˜Â¤</span><span>Profile</span></button>
+          <button id="ddSearch"><span class="ico">Ã°Å¸â€Å½</span><span>Search messages</span></button>
+          <button id="ddSelect"><span class="ico">Ã¢Ëœâ€˜</span><span>Select messages</span></button>
           <div class="sep"></div>
-          <button id="ddDecor"><span class="ico">🎨</span><span>Wallpaper / Decoration</span></button>
-          <button id="ddDisappear"><span class="ico">⏱</span><span>Disappearing messages</span></button>
-          <button id="ddMute"><span class="ico">🔕</span><span>Mute notifications</span></button>
+          <button id="ddDecor"><span class="ico">Ã°Å¸Å½Â¨</span><span>Wallpaper / Decoration</span></button>
+          <button id="ddDisappear"><span class="ico">Ã¢ÂÂ±</span><span>Disappearing messages</span></button>
+          <button id="ddMute"><span class="ico">Ã°Å¸â€â€¢</span><span>Mute notifications</span></button>
           <div class="sep"></div>
-          <button id="ddExport"><span class="ico">📤</span><span>Export chat</span></button>
-          <button id="ddClear"><span class="ico">🧹</span><span>Clear chat</span></button>
+          <button id="ddExport"><span class="ico">Ã°Å¸â€œÂ¤</span><span>Export chat</span></button>
+          <button id="ddClear"><span class="ico">Ã°Å¸Â§Â¹</span><span>Clear chat</span></button>
         </div>
       </div>
     </div>
   </div>
 
   <div id="selbar" class="hide">
-    <button class="x" id="selCancel" aria-label="Cancel selection">✕</button>
+    <button class="x" id="selCancel" aria-label="Cancel selection">Ã¢Å“â€¢</button>
     <div id="selCount">0 Selected</div>
     <button class="selact" id="selEdit" title="Edit" aria-label="Edit">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
@@ -486,19 +488,19 @@ input,textarea,select{font:inherit}
 
   <div id="searchBar" class="hide">
     <input id="searchInp" placeholder="Search messages..." autocomplete="off">
-    <button id="searchClose" aria-label="Close search">✕</button>
+    <button id="searchClose" aria-label="Close search">Ã¢Å“â€¢</button>
   </div>
   <div id="msgs"></div>
 
   <div id="previewBar">
     <div class="pcol"></div>
     <div class="pbody"><div class="pt" id="previewTitle">Reply</div><div class="pm" id="previewText"></div></div>
-    <button class="px" id="previewClose" aria-label="Close preview">✕</button>
+    <button class="px" id="previewClose" aria-label="Close preview">Ã¢Å“â€¢</button>
   </div>
 
   <div id="selActions">
-    <button class="pill" id="selReplyBtn">↩ Reply</button>
-    <button class="pill" id="selForwardBtn">↪ Forward</button>
+    <button class="pill" id="selReplyBtn">Ã¢â€ Â© Reply</button>
+    <button class="pill" id="selForwardBtn">Ã¢â€ Âª Forward</button>
   </div>
 
   <div id="bar">
@@ -507,7 +509,7 @@ input,textarea,select{font:inherit}
     </button>
     <div id="inputWrap">
       <textarea id="t" rows="1" placeholder="Send chat" autocomplete="off"></textarea>
-      <button id="emojiBtn" class="inbtn" aria-label="Emoji" title="Emoji">😊</button>
+      <button id="emojiBtn" class="inbtn" aria-label="Emoji" title="Emoji">Ã°Å¸ËœÅ </button>
       <button id="micBtn" aria-label="Voice note" title="Record voice note">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
       </button>
@@ -534,15 +536,15 @@ input,textarea,select{font:inherit}
       <button class="gifTab on" data-tab="gifs">GIFs</button>
       <button class="gifTab" data-tab="stickers">Stickers</button>
       <button class="gifTab" data-tab="emojis">Emojis</button>
-      <button id="gifClose" class="xmini" style="margin-left:auto">✕</button>
+      <button id="gifClose" class="xmini" style="margin-left:auto">Ã¢Å“â€¢</button>
     </div>
-    <div class="gifSearchWrap"><input id="gifSearch" placeholder="Search Tenor GIFs & stickers..." autocomplete="off"></div>
+    <div class="gifSearchWrap"><input id="gifSearch" placeholder="Search GIFs..." autocomplete="off"></div>
     <div id="gifBody">
       <div id="gifGrid" class="gifGrid"></div>
-      <div id="stickerGrid2" class="sg hide"></div>
+      <div id="stickerGrid2" class="gifGrid hide"></div>
       <div id="emojiGrid2" class="eg hide"></div>
     </div>
-    <div class="gifFoot" id="gifFoot">Powered by Tenor (fallback gallery works offline)</div>
+    <div class="gifFoot" id="gifFoot">Powered by GIPHY</div>
   </div>
 
   <input type="file" id="camInput" class="hide" accept="image/*" capture="environment">
@@ -551,7 +553,7 @@ input,textarea,select{font:inherit}
 
   <div id="cameraModal" class="ov hide">
     <div class="camSheet">
-      <div class="camTop"><span>Camera</span><button class="x" id="camClose">✕</button></div>
+      <div class="camTop"><span>Camera</span><button class="x" id="camClose">Ã¢Å“â€¢</button></div>
       <video id="camVideo" autoplay playsinline muted></video>
       <canvas id="camCanvas" class="hide"></canvas>
       <div class="camActions">
@@ -566,7 +568,7 @@ input,textarea,select{font:inherit}
 
 <div id="decorModal" class="ov hide">
   <div class="sheet">
-    <h3>Decoration <button class="x" id="decorClose">✕</button></h3>
+    <h3>Decoration <button class="x" id="decorClose">Ã¢Å“â€¢</button></h3>
     <div class="sec">
       <span class="lb">Colorful theme presets</span>
       <div class="rowf" id="themePresets"></div>
@@ -614,11 +616,11 @@ input,textarea,select{font:inherit}
 
 <div id="profileModal" class="ov hide">
   <div class="sheet profileSheet">
-    <h3>Profile <button class="x" id="profileClose">✕</button></h3>
+    <h3>Profile <button class="x" id="profileClose">Ã¢Å“â€¢</button></h3>
     <div class="profileHero">
       <div class="profileAvWrap">
         <div id="profileAv" class="profileAv">?</div>
-        <button id="avatarEditBtn" class="avatarEdit" title="Change photo">📷</button>
+        <button id="avatarEditBtn" class="avatarEdit" title="Change photo">Ã°Å¸â€œÂ·</button>
       </div>
       <div class="profileHeroText">
         <div id="profileHeroName" class="phName">Your name</div>
@@ -641,7 +643,7 @@ input,textarea,select{font:inherit}
 
 <div id="disappearModal" class="ov hide">
   <div class="sheet">
-    <h3>Disappearing messages <button class="x" id="disappearClose">✕</button></h3>
+    <h3>Disappearing messages <button class="x" id="disappearClose">Ã¢Å“â€¢</button></h3>
     <div class="sec">
       <span class="lb">Message timer</span>
       <select class="inp" id="disSel">
@@ -658,7 +660,7 @@ input,textarea,select{font:inherit}
 </div>
 
 <div id="viewer" class="hide">
-  <div class="vh"><button id="viewerClose">✕</button><button id="viewerSave">↓</button></div>
+  <div class="vh"><button id="viewerClose">Ã¢Å“â€¢</button><button id="viewerSave">Ã¢â€ â€œ</button></div>
   <div id="viewerBody" style="display:flex;align-items:center;justify-content:center;width:100%;height:100%"></div>
   <div class="hint" id="viewerHint"></div>
 </div>
@@ -671,7 +673,7 @@ input,textarea,select{font:inherit}
       <div class="callSub" id="callSub">Calling...</div>
     </div>
     <div class="callMid">
-      <div class="callAvatar" id="callAvatar">💬</div>
+      <div class="callAvatar" id="callAvatar">Ã°Å¸â€™Â¬</div>
       <video id="remoteVideo" autoplay playsinline></video>
       <video id="localVideo" autoplay playsinline muted></video>
     </div>
@@ -711,35 +713,35 @@ input,textarea,select{font:inherit}
     {k:"candy", v:"linear-gradient(135deg,#ff9a9e,#fad0c4,#fad0c4,#a18cd1)", label:"Candy", anim:true}
   ];
   const THEME_PRESETS = [
-    {k:"midnight", name:"Midnight", icon:"🌙", bg:"black", in:"#1c1c1e", out:"#0A84FF"},
-    {k:"love", name:"Love", icon:"💜", bg:"wine", in:"#3a1d2a", out:"#ff4d8d"},
-    {k:"ocean", name:"Ocean", icon:"🌊", bg:"ocean", in:"#163a4a", out:"#007AFF"},
-    {k:"forest", name:"Forest", icon:"🌿", bg:"forest", in:"#1f3a2a", out:"#34C759"},
-    {k:"sunset", name:"Sunset", icon:"🌅", bg:"sunset", in:"#4a2030", out:"#FF9F0A"},
-    {k:"galaxy", name:"Galaxy", icon:"✨", bg:"purple", in:"#2d1f4a", out:"#BF5AF2"},
-    {k:"rose", name:"Rose", icon:"🌸", bg:"rose", in:"#5a2a3a", out:"#FF375F"},
-    {k:"slate", name:"Slate", icon:"🖤", bg:"slate", in:"#2c2c2e", out:"#30B0C7"}
+    {k:"midnight", name:"Midnight", icon:"Ã°Å¸Å’â„¢", bg:"black", in:"#1c1c1e", out:"#0A84FF"},
+    {k:"love", name:"Love", icon:"Ã°Å¸â€™Å“", bg:"wine", in:"#3a1d2a", out:"#ff4d8d"},
+    {k:"ocean", name:"Ocean", icon:"Ã°Å¸Å’Å ", bg:"ocean", in:"#163a4a", out:"#007AFF"},
+    {k:"forest", name:"Forest", icon:"Ã°Å¸Å’Â¿", bg:"forest", in:"#1f3a2a", out:"#34C759"},
+    {k:"sunset", name:"Sunset", icon:"Ã°Å¸Å’â€¦", bg:"sunset", in:"#4a2030", out:"#FF9F0A"},
+    {k:"galaxy", name:"Galaxy", icon:"Ã¢Å“Â¨", bg:"purple", in:"#2d1f4a", out:"#BF5AF2"},
+    {k:"rose", name:"Rose", icon:"Ã°Å¸Å’Â¸", bg:"rose", in:"#5a2a3a", out:"#FF375F"},
+    {k:"slate", name:"Slate", icon:"Ã°Å¸â€“Â¤", bg:"slate", in:"#2c2c2e", out:"#30B0C7"}
   ];
   const IN_COLORS = ["#1c1c1e","#2c2c2e","#3a3a3c","#1f2a37","#2a1f2f","#1f2f25","#3a1d2a","#163a4a"];
   const OUT_COLORS = ["#0A84FF","#007AFF","#34C759","#FF9F0A","#BF5AF2","#FF375F","#30B0C7","#ff4d8d"];
-  const EMOJIS = ["😀","😁","😂","🤣","😊","😍","😘","🥰","😎","🤩","😇","🙂","😉","😌","😋","😜","🤗","🤔","🤭","😏","😴","😢","😭","😤","😡","🥺","👍","👎","👏","🙏","🤝","💪","🔥","❤️","🧡","💛","💚","💙","💜","🖤","💔","✨","🎉","🎈","💯","✅","❗","❓","👀","💬","📷","🎵","🌙","⭐","🌸"];
+  const EMOJIS = ["Ã°Å¸Ëœâ‚¬","Ã°Å¸ËœÂ","Ã°Å¸Ëœâ€š","Ã°Å¸Â¤Â£","Ã°Å¸ËœÅ ","Ã°Å¸ËœÂ","Ã°Å¸ËœËœ","Ã°Å¸Â¥Â°","Ã°Å¸ËœÅ½","Ã°Å¸Â¤Â©","Ã°Å¸Ëœâ€¡","Ã°Å¸â„¢â€š","Ã°Å¸Ëœâ€°","Ã°Å¸ËœÅ’","Ã°Å¸Ëœâ€¹","Ã°Å¸ËœÅ“","Ã°Å¸Â¤â€”","Ã°Å¸Â¤â€","Ã°Å¸Â¤Â­","Ã°Å¸ËœÂ","Ã°Å¸ËœÂ´","Ã°Å¸ËœÂ¢","Ã°Å¸ËœÂ­","Ã°Å¸ËœÂ¤","Ã°Å¸ËœÂ¡","Ã°Å¸Â¥Âº","Ã°Å¸â€˜Â","Ã°Å¸â€˜Å½","Ã°Å¸â€˜Â","Ã°Å¸â„¢Â","Ã°Å¸Â¤Â","Ã°Å¸â€™Âª","Ã°Å¸â€Â¥","Ã¢ÂÂ¤Ã¯Â¸Â","Ã°Å¸Â§Â¡","Ã°Å¸â€™â€º","Ã°Å¸â€™Å¡","Ã°Å¸â€™â„¢","Ã°Å¸â€™Å“","Ã°Å¸â€“Â¤","Ã°Å¸â€™â€","Ã¢Å“Â¨","Ã°Å¸Å½â€°","Ã°Å¸Å½Ë†","Ã°Å¸â€™Â¯","Ã¢Å“â€¦","Ã¢Ââ€”","Ã¢Ââ€œ","Ã°Å¸â€˜â‚¬","Ã°Å¸â€™Â¬","Ã°Å¸â€œÂ·","Ã°Å¸Å½Âµ","Ã°Å¸Å’â„¢","Ã¢Â­Â","Ã°Å¸Å’Â¸"];
   const STICKERS = [
-    {k:"love", e:"😍", label:"Love", anim:"anim-pulse"},
-    {k:"laugh", e:"😂", label:"Haha", anim:"anim-wobble"},
-    {k:"fire", e:"🔥", label:"Fire", anim:"anim-pulse"},
-    {k:"party", e:"🥳", label:"Party", anim:"anim-wobble"},
-    {k:"sad", e:"😢", label:"Sad", anim:"anim-float"},
-    {k:"cool", e:"😎", label:"Cool", anim:"anim-float"},
-    {k:"wow", e:"🤩", label:"Wow", anim:"anim-pulse"},
-    {k:"pray", e:"🙏", label:"Please", anim:"anim-float"},
-    {k:"heart", e:"❤️", label:"Heart", anim:"anim-pulse"},
-    {k:"kiss", e:"😘", label:"Kiss", anim:"anim-float"},
-    {k:"clap", e:"👏", label:"Clap", anim:"anim-wobble"},
-    {k:"ok", e:"👌", label:"OK", anim:"anim-float"},
-    {k:"hi", e:"👋", label:"Hi", anim:"anim-wobble"},
-    {k:"thinking", e:"🤔", label:"Hmm", anim:"anim-float"},
-    {k:"sleep", e:"😴", label:"Sleepy", anim:"anim-float"},
-    {k:"angry", e:"😡", label:"Angry", anim:"anim-wobble"}
+    {k:"love", e:"Ã°Å¸ËœÂ", label:"Love", anim:"anim-pulse"},
+    {k:"laugh", e:"Ã°Å¸Ëœâ€š", label:"Haha", anim:"anim-wobble"},
+    {k:"fire", e:"Ã°Å¸â€Â¥", label:"Fire", anim:"anim-pulse"},
+    {k:"party", e:"Ã°Å¸Â¥Â³", label:"Party", anim:"anim-wobble"},
+    {k:"sad", e:"Ã°Å¸ËœÂ¢", label:"Sad", anim:"anim-float"},
+    {k:"cool", e:"Ã°Å¸ËœÅ½", label:"Cool", anim:"anim-float"},
+    {k:"wow", e:"Ã°Å¸Â¤Â©", label:"Wow", anim:"anim-pulse"},
+    {k:"pray", e:"Ã°Å¸â„¢Â", label:"Please", anim:"anim-float"},
+    {k:"heart", e:"Ã¢ÂÂ¤Ã¯Â¸Â", label:"Heart", anim:"anim-pulse"},
+    {k:"kiss", e:"Ã°Å¸ËœËœ", label:"Kiss", anim:"anim-float"},
+    {k:"clap", e:"Ã°Å¸â€˜Â", label:"Clap", anim:"anim-wobble"},
+    {k:"ok", e:"Ã°Å¸â€˜Å’", label:"OK", anim:"anim-float"},
+    {k:"hi", e:"Ã°Å¸â€˜â€¹", label:"Hi", anim:"anim-wobble"},
+    {k:"thinking", e:"Ã°Å¸Â¤â€", label:"Hmm", anim:"anim-float"},
+    {k:"sleep", e:"Ã°Å¸ËœÂ´", label:"Sleepy", anim:"anim-float"},
+    {k:"angry", e:"Ã°Å¸ËœÂ¡", label:"Angry", anim:"anim-wobble"}
   ];
 
   let tok = sessGet("tk") || "", role = null, sock = null;
@@ -909,7 +911,7 @@ input,textarea,select{font:inherit}
     $("grid").innerHTML = list.map((p,i)=>{
       const thumb = wThumb(p);
       const safeTitle = esc(p.title);
-      const sub = p.w + " × " + p.h + " · " + ((CAT_META[p.cat]&&CAT_META[p.cat].name)||p.cat);
+      const sub = p.w + " Ãƒâ€” " + p.h + " Ã‚Â· " + ((CAT_META[p.cat]&&CAT_META[p.cat].name)||p.cat);
       return `<article class="w-card" data-id="${p.id}" tabindex="0" aria-label="Preview ${safeTitle}">
         <div class="w-thumb">
           <img loading="lazy" referrerpolicy="no-referrer" crossorigin="anonymous" src="${thumb}" alt="${safeTitle}" width="600" height="400" data-fallback="${esc(wFallback(p,600,400))}" onerror="if(!this.dataset.retry){this.dataset.retry='1';this.src=this.dataset.fallback;}">
@@ -936,7 +938,7 @@ input,textarea,select{font:inherit}
     const html = slice.map((p)=>{
       const thumb = wThumb(p);
       const safeTitle = esc(p.title);
-      const sub = p.w + " × " + p.h + " · " + ((CAT_META[p.cat]&&CAT_META[p.cat].name)||p.cat);
+      const sub = p.w + " Ãƒâ€” " + p.h + " Ã‚Â· " + ((CAT_META[p.cat]&&CAT_META[p.cat].name)||p.cat);
       return `<article class="w-card" data-id="${p.id}" tabindex="0" aria-label="Preview ${safeTitle}">
         <div class="w-thumb">
           <img loading="lazy" referrerpolicy="no-referrer" crossorigin="anonymous" src="${thumb}" alt="${safeTitle}" width="600" height="400" data-fallback="${esc(wFallback(p,600,400))}" onerror="if(!this.dataset.retry){this.dataset.retry='1';this.src=this.dataset.fallback;}">
@@ -967,7 +969,7 @@ input,textarea,select{font:inherit}
   function openLightbox(id){
     const p = WALLPAPERS.find(x=>x.id===id); if(!p) return;
     $("lbName").textContent = p.title;
-    $("lbMeta").textContent = `${p.w} × ${p.h} · ${p.badge} · ${(CAT_META[p.cat]&&CAT_META[p.cat].name)||p.cat}`;
+    $("lbMeta").textContent = `${p.w} Ãƒâ€” ${p.h} Ã‚Â· ${p.badge} Ã‚Â· ${(CAT_META[p.cat]&&CAT_META[p.cat].name)||p.cat}`;
     const img = $("lbImg");
     img.dataset.retry = '';
     img.onerror = ()=>{ if(img.dataset.retry) return; img.dataset.retry='1'; img.src = wFallbackFull(p); };
@@ -1115,9 +1117,9 @@ input,textarea,select{font:inherit}
   function renderAvatar(el, profile, theme, size){
     const av = profile && profile.avatar;
     if(av){
-      el.innerHTML = `<img src="${avatarUrl(av)}" alt="avatar" onerror="this.remove();this.parentNode.textContent='${esc((theme&&theme.icon)||"💬")}'">`;
+      el.innerHTML = `<img src="${avatarUrl(av)}" alt="avatar" onerror="this.remove();this.parentNode.textContent='${esc((theme&&theme.icon)||"Ã°Å¸â€™Â¬")}'">`;
     } else {
-      el.textContent = (theme && theme.icon) || "💬";
+      el.textContent = (theme && theme.icon) || "Ã°Å¸â€™Â¬";
     }
   }
   function syncTop(){
@@ -1128,7 +1130,7 @@ input,textarea,select{font:inherit}
     $("nm").textContent = p.name || t.name || "Chat";
     const about = p.about || "";
     const isTyping = Date.now() < typingUntil;
-    $("st").textContent = isTyping ? "typing…" : (online[otherRole()] ? (about ? "Active now • "+about : "Active now") : (about || ""));
+    $("st").textContent = isTyping ? "typingÃ¢â‚¬Â¦" : (online[otherRole()] ? (about ? "Active now Ã¢â‚¬Â¢ "+about : "Active now") : (about || ""));
     $("disSel").value = String(cfg.disappear ?? 0);
     if(document.activeElement !== $("profileName")) $("profileName").value = myProfile().name || "";
     if(document.activeElement !== $("profileAbout")) $("profileAbout").value = myProfile().about || "";
@@ -1179,7 +1181,7 @@ input,textarea,select{font:inherit}
       if(selectMode){
         const sel=document.createElement("button");
         sel.className = "sel" + (selected.has(m.id)?" on":"");
-        sel.innerHTML = selected.has(m.id) ? "✓" : "";
+        sel.innerHTML = selected.has(m.id) ? "Ã¢Å“â€œ" : "";
         sel.onclick = (e)=>{ e.stopPropagation(); toggleSelect(m.id); };
         row.appendChild(sel);
       }
@@ -1188,8 +1190,8 @@ input,textarea,select{font:inherit}
       avMini.className = "avMini";
       const p = (cfg.profiles && cfg.profiles[m.sender]) || {};
       const t = (cfg.themes && cfg.themes[m.sender]) || {};
-      if(p.avatar){ const im=document.createElement('img'); im.src=avatarUrl(p.avatar); im.alt=''; im.onerror=()=>{ avMini.textContent = t.icon||'💬'; }; avMini.appendChild(im); }
-      else { avMini.textContent = t.icon || (m.sender===role ? '🙂' : '💬'); }
+      if(p.avatar){ const im=document.createElement('img'); im.src=avatarUrl(p.avatar); im.alt=''; im.onerror=()=>{ avMini.textContent = t.icon||'Ã°Å¸â€™Â¬'; }; avMini.appendChild(im); }
+      else { avMini.textContent = t.icon || (m.sender===role ? 'Ã°Å¸â„¢â€š' : 'Ã°Å¸â€™Â¬'); }
       row.appendChild(avMini);
 
       const b = document.createElement("div");
@@ -1207,11 +1209,11 @@ input,textarea,select{font:inherit}
       if(m.once){
         const label = m.kind==="vid"?"Video":"Photo";
         if(mine){
-          inner += `<div class="txt">${m.viewed?"Opened":"Delivered"} • View-once ${label.toLowerCase()}</div>`;
+          inner += `<div class="txt">${m.viewed?"Opened":"Delivered"} Ã¢â‚¬Â¢ View-once ${label.toLowerCase()}</div>`;
         } else if(m.viewed || !m.hasFile){
           inner += `<div class="txt">Opened</div>`;
         } else {
-          inner += `<div class="txt" style="font-size:15px">👁 View once ${label.toLowerCase()}</div><div class="smallmut" style="color:rgba(255,255,255,.75);margin-top:4px">Tap to open</div>`;
+          inner += `<div class="txt" style="font-size:15px">Ã°Å¸â€˜Â View once ${label.toLowerCase()}</div><div class="smallmut" style="color:rgba(255,255,255,.75);margin-top:4px">Tap to open</div>`;
         }
       } else if(m.kind==="img"){
         inner += `<img src="${mediaUrl(m.file)}" alt="image" loading="lazy" data-view="1">`;
@@ -1220,10 +1222,10 @@ input,textarea,select{font:inherit}
       } else if(m.kind==="aud"){
         inner += `<audio src="${mediaUrl(m.file)}" controls preload="metadata"></audio>`;
       } else if(m.kind==="file"){
-        inner += `<a class="doc" href="${mediaUrl(m.file)}" target="_blank" rel="noopener"><span class="dico">📄</span><span class="dn">${esc(m.name||"File")}</span></a>`;
+        inner += `<a class="doc" href="${mediaUrl(m.file)}" target="_blank" rel="noopener"><span class="dico">Ã°Å¸â€œâ€ž</span><span class="dn">${esc(m.name||"File")}</span></a>`;
       } else if(m.kind==="sticker"){
         b.classList.add("sticker-bubble");
-        const st = STICKERS.find(s=>s.e===m.body) || {e:m.body||"✨", anim:"anim-pulse"};
+        const st = STICKERS.find(s=>s.e===m.body) || {e:m.body||"Ã¢Å“Â¨", anim:"anim-pulse"};
         inner += `<span class="msg-sticker ${st.anim||"anim-pulse"}">${esc(st.e)}</span>`;
       } else if(m.kind==="gif"){
         const safe = /^https?:\/\//.test(m.body||"") ? esc(m.body) : "";
@@ -1233,11 +1235,11 @@ input,textarea,select{font:inherit}
         inner += `<span class="txt">${linkify(m.body||"")}</span>`;
       }
 
-      const ticks = mine ? `<span class="ck ${((cfg.seen&&cfg.seen[otherRole()])||0) >= m.id ? "read" : ""}">${((cfg.seen&&cfg.seen[otherRole()])||0) >= m.id ? "✓✓" : "✓"}</span>` : "";
+      const ticks = mine ? `<span class="ck ${((cfg.seen&&cfg.seen[otherRole()])||0) >= m.id ? "read" : ""}">${((cfg.seen&&cfg.seen[otherRole()])||0) >= m.id ? "Ã¢Å“â€œÃ¢Å“â€œ" : "Ã¢Å“â€œ"}</span>` : "";
       const edited = m.edited ? " edited" : "";
       inner += `<span class="meta"><span>${fmtTime(m.created)}${edited}</span>${ticks}</span>`;
 
-      if(m.likes && m.likes.length){ inner += `<span class="react">❤️${m.likes.length>1?" "+m.likes.length:""}</span>`; }
+      if(m.likes && m.likes.length){ inner += `<span class="react">Ã¢ÂÂ¤Ã¯Â¸Â${m.likes.length>1?" "+m.likes.length:""}</span>`; }
       b.innerHTML = inner;
 
       // interactions
@@ -1480,7 +1482,6 @@ input,textarea,select{font:inherit}
     {n:"Party", u:"https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif"},
     {n:"Hug", u:"https://media.giphy.com/media/od5H3PmEG5EVq/giphy.gif"}
   ];
-  const TENOR_KEY = ""; // optional: set to a Tenor API key for unlimited search
   let gifTab = "gifs";
   function setGifTab(tab){
     gifTab=tab;
@@ -1488,69 +1489,97 @@ input,textarea,select{font:inherit}
     $("gifGrid").classList.toggle('hide', tab!=="gifs");
     $("stickerGrid2").classList.toggle('hide', tab!=="stickers");
     $("emojiGrid2").classList.toggle('hide', tab!=="emojis");
-    $("gifSearch").parentElement.style.display = (tab==="emojis") ? "none":"block";
-    if(tab==="gifs") loadGifs($("gifSearch").value.trim());
-    if(tab==="stickers") loadGifs($("gifSearch").value.trim(), true);
+    const search = $("gifSearch");
+    search.parentElement.style.display = (tab==="emojis") ? "none":"block";
+    search.placeholder = tab==="stickers" ? "Search animated stickers & memes..." : "Search GIFs...";
+    if(tab==="gifs") loadGifs(search.value.trim(), false);
+    if(tab==="stickers") loadGifs(search.value.trim(), true);
   }
   document.querySelectorAll('.gifTab[data-tab]').forEach(b=> b.onclick = ()=> setGifTab(b.dataset.tab));
-  $("gifClose").onclick = ()=> $("gifPanel").classList.add("hide");
-  function renderGifFallback(q, stickers){
-    const ql=(q||"").toLowerCase();
-    const items = FALLBACK_MEDIA.filter(x=>!ql || x.n.toLowerCase().includes(ql));
-    const list = items.length?items:FALLBACK_MEDIA;
-    $("gifGrid").innerHTML = list.map(it=>`<button class="gifItem" data-gif="${esc(it.u)}" title="${esc(it.n)}"><img src="${esc(it.u)}" alt="${esc(it.n)}" loading="lazy"></button>`).join("");
+
+  function renderMediaGrid(grid, items, opts){
+    const stickers = !!(opts && opts.stickers);
+    if(!items || !items.length){
+      grid.innerHTML = `<div class="smallmut" style="padding:10px">No ${stickers ? 'stickers' : 'GIFs'} found.</div>`;
+      return;
+    }
+    grid.innerHTML = items.map(it=>{
+      const url = esc(it.url || it.u || '');
+      const preview = esc(it.preview || it.u || it.url || '');
+      const title = esc(it.title || it.n || (stickers ? 'Sticker' : 'GIF'));
+      const cls = stickers ? 'gifItem stickerItem' : 'gifItem';
+      return `<button class="${cls}" data-gif="${url}" title="${title}"><img src="${preview}" alt="${title}" loading="lazy"></button>`;
+    }).join('');
   }
+
   async function loadGifs(q, stickers){
-    const grid = $("gifGrid");
-    grid.innerHTML = `<div class="smallmut" style="padding:10px">Loading...</div>`;
-    const key = TENOR_KEY || "LIVDSRZULELA"; // public demo key
+    const grid = stickers ? $("stickerGrid2") : $("gifGrid");
+    grid.innerHTML = `<div class="smallmut" style="padding:10px">Loading ${stickers ? 'stickers' : 'GIFs'}...</div>`;
+    const endpoint = stickers ? '/api/stickers' : '/api/gifs';
     try{
-      const searchType = stickers ? "sticker" : "gif";
-      const url = q
-        ? `https://tenor.googleapis.com/v2/search?q=${encodeURIComponent(q)}&key=${key}&limit=24&media_filter=gif,tinygif&searchfilter=${searchType}`
-        : `https://tenor.googleapis.com/v2/featured?key=${key}&limit=24&media_filter=gif,tinygif&searchfilter=${searchType}`;
-      const r = await fetch(url);
-      if(!r.ok) throw new Error("tenor");
-      const d = await r.json();
-      const results = (d.results||[]).map(it=>{
-        const m = it.media_formats || {};
-        const u = (m.tinygif && m.tinygif.url) || (m.gif && m.gif.url) || "";
-        return {u, n: it.content_description||"gif"};
-      }).filter(x=>x.u);
-      if(!results.length) throw new Error("empty");
-      grid.innerHTML = results.map(it=>`<button class="gifItem" data-gif="${esc(it.u)}" title="${esc(it.n)}"><img src="${esc(it.u)}" alt="${esc(it.n)}" loading="lazy"></button>`).join("");
-      $("gifFoot").textContent = "Powered by Tenor";
+      const url = endpoint + (q ? `?q=${encodeURIComponent(q)}` : '');
+      const r = await fetch(url, { headers: { 'x-token': tok } });
+      const d = await r.json().catch(()=> ({}));
+      if(!r.ok) throw new Error(d && d.error ? d.error : 'request failed');
+      const items = Array.isArray(d.results) ? d.results : [];
+      renderMediaGrid(grid, items, {stickers});
+      $("gifFoot").textContent = d.error ? `GIPHY unavailable: ${d.error}` : 'Powered by GIPHY';
     } catch(e){
-      renderGifFallback(q, stickers);
-      $("gifFoot").textContent = "Fallback gallery (Tenor unavailable)";
+      renderMediaGrid(grid, [], {stickers});
+      $("gifFoot").textContent = 'GIFs unavailable. Add GIPHY_API_KEY on the server.';
     }
   }
   let gifTimer=null;
-  $("gifSearch").addEventListener("input", ()=>{ clearTimeout(gifTimer); gifTimer=setTimeout(()=>loadGifs($("gifSearch").value.trim(), gifTab==="stickers"), 350); });
+  $("gifSearch").addEventListener("input", ()=>{
+    clearTimeout(gifTimer);
+    const q = $("gifSearch").value.trim();
+    gifTimer=setTimeout(()=>loadGifs(q, gifTab==="stickers"), 350);
+  });
   $("gifGrid").onclick = e=>{
     const b=e.target.closest('[data-gif]'); if(!b || !sock) return;
     sock.emit('send', { gif: b.dataset.gif, replyTo: replyTo||undefined });
     replyTo=null; $("previewBar").classList.remove("show"); $("gifPanel").classList.add("hide");
   };
 
-  // sticker grid (animated emoji stickers) inside drawer
-  $("stickerGrid2").innerHTML = STICKERS.map(s=>`<button type="button" class="sticker" data-sticker="${esc(s.e)}" title="${esc(s.label)}"><span class="big ${s.anim}">${s.e}</span><span class="lbl">${esc(s.label)}</span></button>`).join("");
+  // sticker grid (animated meme stickers) inside drawer
   $("stickerGrid2").onclick = e=>{
-    const b=e.target.closest("[data-sticker]"); if(!b || !sock) return;
-    sock.emit("send", { sticker: b.dataset.sticker, replyTo: replyTo||undefined });
+    const b=e.target.closest('[data-gif]'); if(!b || !sock) return;
+    sock.emit('send', { gif: b.dataset.gif, replyTo: replyTo||undefined });
     replyTo=null; $("previewBar").classList.remove("show"); $("gifPanel").classList.add("hide");
   };
-
-  $("stickerBtn").onclick = ()=>{ $("emojiPanel").classList.remove("show"); $("gifPanel").classList.toggle("hide"); if(!$("gifPanel").classList.contains("hide")){ setGifTab(gifTab||'gifs'); if(!$("gifGrid").children.length) loadGifs("", false); } };
+  $("stickerBtn").onclick = ()=>{ $("emojiPanel").classList.remove("show"); $("gifPanel").classList.toggle("hide"); if(!$("gifPanel").classList.contains("hide")){ setGifTab(gifTab||'gifs'); if(gifTab==="gifs" && !$("gifGrid").children.length) loadGifs("", false); if(gifTab==="stickers" && !$("stickerGrid2").children.length) loadGifs("", true); } };
 
   // uploads / camera
   let camStream = null;
   let camFacing = "environment";
+  async function getCameraStream(facing){
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Camera not supported");
+    const tries = [
+      { video: { facingMode: { exact: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio:false },
+      { video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio:false },
+      { video: { facingMode: { ideal: facing } }, audio:false },
+      { video: true, audio:false }
+    ];
+    for(const c of tries){
+      try { return await navigator.mediaDevices.getUserMedia(c); } catch(e) { /* try next */ }
+    }
+    // fallback: enumerate videoinput devices (helps on mobile browsers where facingMode is ignored)
+    try {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+      if(devices.length){
+        const wantBack = facing === "environment";
+        let pick = devices.find(d => wantBack ? /back|rear|environment/i.test(d.label) : /front|user|face|selfie/i.test(d.label));
+        if(!pick) pick = wantBack ? devices[devices.length - 1] : devices[0];
+        return await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: pick.deviceId } }, audio:false });
+      }
+    } catch(e) { /* ignore */ }
+    throw new Error("Could not access camera");
+  }
   async function openCamera(){
     // Desktop/fallback-friendly: try live getUserMedia preview modal first
     if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
       try {
-        camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: camFacing } }, audio: false });
+        camStream = await getCameraStream(camFacing);
         $("camVideo").srcObject = camStream;
         $("cameraModal").classList.remove("hide");
         $("camHint").textContent = "Live camera preview. Tap the shutter to capture.";
@@ -1570,11 +1599,14 @@ input,textarea,select{font:inherit}
   $("cameraModal").addEventListener("click", e=>{ if(e.target===$("cameraModal")) closeCamera(); });
   $("camFallback").onclick = ()=>{ closeCamera(); $("camInput").click(); };
   $("camSwitch").onclick = async ()=>{
-    camFacing = camFacing === "environment" ? "user" : "environment";
-    if(camStream){ camStream.getTracks().forEach(t=>t.stop()); camStream=null; }
+    const next = camFacing === "environment" ? "user" : "environment";
+    const old = camStream;
     try {
-      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: camFacing } }, audio:false });
+      const ns = await getCameraStream(next);
+      camFacing = next;
+      camStream = ns;
       $("camVideo").srcObject = camStream;
+      if(old){ old.getTracks().forEach(t=>{ try{ t.stop(); }catch(e){} }); }
     } catch(e){ toast("Could not switch camera"); }
   };
   $("camSnap").onclick = ()=>{
@@ -1671,7 +1703,7 @@ input,textarea,select{font:inherit}
       if(d.kind==="vid"){ el=document.createElement("video"); el.src=`/snap/${m.id}?t=${encodeURIComponent(tok)}`; el.autoplay=true; el.playsInline=true; el.controls=false; }
       else { el=document.createElement("img"); el.src=`/snap/${m.id}?t=${encodeURIComponent(tok)}`; el.alt="snap"; }
       body.appendChild(el);
-      $("viewerHint").textContent = "View once — closes when you leave";
+      $("viewerHint").textContent = "View once Ã¢â‚¬â€ closes when you leave";
       $("viewer").classList.remove("hide");
       let burned = false;
       viewerOnClose = ()=>{ if(burned) return; burned=true; fetch(`/api/snap/${m.id}/done`, {method:"POST", headers:{"x-token":tok}}).catch(()=>{}); };
@@ -1763,6 +1795,35 @@ input,textarea,select{font:inherit}
     return pc;
   }
 
+  async function getFacingVideoStream(facing){
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Camera not supported');
+    const tries = [
+      { video: { facingMode: { exact: facing }, width:{ideal:1280}, height:{ideal:720} }, audio:false },
+      { video: { facingMode: { ideal: facing }, width:{ideal:1280}, height:{ideal:720} }, audio:false },
+      { video: { facingMode: { ideal: facing } }, audio:false },
+      { video: true, audio:false }
+    ];
+    let lastErr = null;
+    for(const c of tries){
+      try { return await navigator.mediaDevices.getUserMedia(c); } catch(e){ lastErr = e; }
+    }
+    try{
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+      if(devices.length){
+        const wantBack = facing === 'environment';
+        let pick = devices.find(d => wantBack ? /back|rear|environment/i.test(d.label||'') : /front|user|face|selfie/i.test(d.label||''));
+        if(!pick){
+          const currentId = localStream && localStream.getVideoTracks()[0] && localStream.getVideoTracks()[0].getSettings ? localStream.getVideoTracks()[0].getSettings().deviceId : null;
+          pick = devices.find(d => d.deviceId && d.deviceId !== currentId) || (wantBack ? devices[devices.length-1] : devices[0]);
+        }
+        if(pick && pick.deviceId){
+          return await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: pick.deviceId } }, audio:false });
+        }
+      }
+    }catch(e){ lastErr = e || lastErr; }
+    throw lastErr || new Error('Could not switch camera');
+  }
+
   async function getLocalMedia(video){
     const constraints = video ? { audio:true, video:{ facingMode: callFacing, width:{ideal:1280}, height:{ideal:720} } } : { audio:true, video:false };
     const stream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -1843,15 +1904,26 @@ input,textarea,select{font:inherit}
     if(!localStream) return;
     const v = localStream.getVideoTracks()[0];
     if(!v) return toast('No camera');
-    callFacing = callFacing === 'user' ? 'environment' : 'user';
+    const nextFacing = callFacing === 'user' ? 'environment' : 'user';
     try{
-      const vs = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: callFacing } }, audio:false });
+      const vs = await getFacingVideoStream(nextFacing);
       const nt = vs.getVideoTracks()[0];
-      localStream.removeTrack(v); v.stop(); localStream.addTrack(nt);
+      if(!nt) throw new Error('No video track');
+      // replace track on peer connection first for smooth remote switch
       const sender = pc && pc.getSenders().find(s=>s.track && s.track.kind==='video');
       if(sender) await sender.replaceTrack(nt);
+      localStream.removeTrack(v);
+      localStream.addTrack(nt);
       $('localVideo').srcObject = localStream;
-    }catch(e){ toast('Could not switch camera'); }
+      callFacing = nextFacing;
+      try{ v.stop(); }catch(e){}
+      vs.getTracks().forEach(t=>{ if(t !== nt) { try{ t.stop(); }catch(e){} } });
+      if(typeof v.enabled === 'boolean') nt.enabled = v.enabled;
+      $('localVideo').classList.toggle('muted-video', !nt.enabled);
+    }catch(e){
+      console.error('flipCamera failed', e);
+      toast('Could not switch camera');
+    }
   }
 
   // signaling handlers

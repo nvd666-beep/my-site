@@ -231,6 +231,71 @@ app.post('/api/exit', (req, res) => {
   res.sendStatus(204);
 });
 
+// ---------- GIFs / Stickers proxy (GIPHY) ----------
+const GIPHY_BASE = 'https://api.giphy.com/v1';
+async function fetchGiphy(kind, q){
+  const key = process.env.GIPHY_API_KEY;
+  if (!key) return { results: [], error: 'GIPHY_API_KEY is not set' };
+  const isSearch = !!(q && q.trim());
+  const endpoint = kind === 'stickers'
+    ? (isSearch ? '/stickers/search' : '/stickers/trending')
+    : (isSearch ? '/gifs/search' : '/gifs/trending');
+  const params = new URLSearchParams({
+    api_key: key,
+    limit: '36',
+    rating: 'pg-13',
+    bundle: 'messaging_non_clips',
+  });
+  if (isSearch) {
+    params.set('q', q.trim());
+    params.set('offset', '0');
+    params.set('lang', 'en');
+  }
+  const url = `${GIPHY_BASE}${endpoint}?${params.toString()}`;
+  const r = await fetch(url, { headers: { 'accept': 'application/json' } });
+  if (!r.ok) {
+    const text = await r.text().catch(() => '');
+    throw new Error(`Giphy ${r.status}: ${text.slice(0, 120)}`);
+  }
+  const d = await r.json();
+  const results = (Array.isArray(d.data) ? d.data : []).map(it => {
+    const images = it.images || {};
+    const still = (images.fixed_height_still && images.fixed_height_still.url) || (images.fixed_width_still && images.fixed_width_still.url) || '';
+    const animated = (images.fixed_height && images.fixed_height.url) || (images.fixed_width && images.fixed_width.url) || (images.downsized && images.downsized.url) || (images.original && images.original.url) || '';
+    const preview = (images.fixed_height_small && images.fixed_height_small.url) || (images.fixed_width_small && images.fixed_width_small.url) || animated || still;
+    return {
+      id: it.id || '',
+      title: (it.title || 'GIF').slice(0, 80),
+      url: animated,
+      preview,
+      still,
+    };
+  }).filter(x => x.url);
+  return { results };
+}
+
+app.get('/api/gifs', auth, asyncHandler(async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 80) : '';
+  try {
+    const out = await fetchGiphy('gifs', q);
+    res.json(out);
+  } catch (e) {
+    console.error('Giphy gifs error:', e.message);
+    res.status(502).json({ results: [], error: 'GIF search unavailable' });
+  }
+}));
+
+app.get('/api/stickers', auth, asyncHandler(async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 80) : '';
+  try {
+    const out = await fetchGiphy('stickers', q);
+    res.json(out);
+  } catch (e) {
+    console.error('Giphy stickers error:', e.message);
+    res.status(502).json({ results: [], error: 'Sticker search unavailable' });
+  }
+}));
+
 // ---------- media: stored in PostgreSQL, never cached by the browser ----------
 const IMG = /^image\/(png|jpe?g|gif|webp)$/;
 const VID = /^video\/(mp4|webm|quicktime)$/;

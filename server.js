@@ -511,6 +511,7 @@ io.on('connection', socket => {
   socket.on('disconnect', () => {
     online[role] = Math.max(0, online[role] - 1);
     sendPresence();
+    // Notify peer immediately so their call UI closes cleanly on disconnect/network drop.
     socket.to('r:' + otherRole(role)).emit('call:end', { from: role, reason: 'disconnect' });
   });
 
@@ -659,7 +660,17 @@ io.on('connection', socket => {
     // only forward to the other role
     socket.to('r:' + otherRole(role)).emit(ev, Object.assign({}, data, { from: role }));
   });
-  ['call:offer', 'call:answer', 'call:ice-candidate', 'call:reject', 'call:end'].forEach(fwdCall);
+  ['call:offer', 'call:answer', 'call:ice-candidate'].forEach(fwdCall);
+
+  // End/reject must notify the peer immediately so their UI closes within ~1s.
+  socket.on('call:end', data => {
+    const payload = Object.assign({}, (data && typeof data === 'object') ? data : {}, { from: role });
+    socket.to('r:' + otherRole(role)).emit('call:end', payload);
+  });
+  socket.on('call:reject', data => {
+    const payload = Object.assign({}, (data && typeof data === 'object') ? data : {}, { from: role, reason: (data && data.reason) || 'declined' });
+    socket.to('r:' + otherRole(role)).emit('call:reject', payload);
+  });
 });
 
 // Auto-delete: expired messages and their files are removed from the database,

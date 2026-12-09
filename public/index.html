@@ -1911,32 +1911,47 @@ input,textarea,select{font:inherit}
       toast("Voice recording not supported on this browser");
       return;
     }
+    let stream = null;
     try {
       // Call getUserMedia directly inside the click/tap gesture so mobile Chrome
       // reliably shows the permission prompt. There is intentionally no
       // recipient/online check here: voice notes are saved for offline users.
-      const stream = await navigator.mediaDevices.getUserMedia({audio:true});
-      let mime = "";
-      try {
-        const prefer = ["audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus","audio/ogg","audio/mp4","audio/aac"];
-        mime = prefer.find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || "";
-      } catch(e){}
-      const rec = mime ? new MediaRecorder(stream, {mimeType: mime}) : new MediaRecorder(stream);
+      stream = await navigator.mediaDevices.getUserMedia({audio:true});
+
+      // Build a MIME fallback list and try each one, because some mobile browsers
+      // report a type as supported but throw when constructing MediaRecorder.
+      const prefer = ["audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus","audio/ogg","audio/mp4","audio/mpeg"];
+      const candidates = [];
+      for(const m of prefer){
+        try { if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) candidates.push(m); } catch(e){}
+      }
+      candidates.push(""); // plain constructor (lets browser pick)
+
+      let rec = null;
+      for(const m of candidates){
+        try {
+          rec = m ? new MediaRecorder(stream, {mimeType: m}) : new MediaRecorder(stream);
+          break;
+        } catch(e){ rec = null; }
+      }
+      if(!rec) throw new Error("recorder_unavailable");
+
       const chunks=[];
       rec.ondataavailable = e=>{ if(e.data && e.data.size) chunks.push(e.data); };
       rec.onstop = async ()=>{
-        stream.getTracks().forEach(t=>{ try{ t.stop(); }catch(e){} });
+        try { stream.getTracks().forEach(t=>{ try{ t.stop(); }catch(e){} }); } catch(e){}
         $("micBtn").classList.remove("rec");
         const was = recording; recording=null;
         if(!was || !was.send) return;
         // Strip codec parameters (audio/webm;codecs=opus -> audio/webm) so the
         // server's AUD regex recognises it and stores a playable voice note.
         const rawMime = rec.mimeType || (chunks[0] && chunks[0].type) || "audio/webm";
-        const baseMime = String(rawMime).split(";")[0].trim() || "audio/webm";
-        const blob = new Blob(chunks, {type: baseMime});
+        const baseMime = String(rawMime).split(";")[0].trim().toLowerCase() || "audio/webm";
+        const safeMime = /^audio\//.test(baseMime) ? baseMime : "audio/webm";
+        const blob = new Blob(chunks, {type: safeMime});
         if(blob.size < 500){ toast("Voice note too short"); return; }
-        const ext = baseMime.includes("mp4") ? "m4a" : baseMime.includes("ogg") ? "ogg" : "webm";
-        const file = new File([blob], `voice-${Date.now()}.${ext}`, {type: baseMime});
+        const ext = safeMime.includes("mp4") || safeMime.includes("m4a") ? "m4a" : safeMime.includes("ogg") ? "ogg" : safeMime.includes("mpeg") || safeMime.includes("mp3") ? "mp3" : "webm";
+        const file = new File([blob], `voice-${Date.now()}.${ext}`, {type: safeMime});
         // Same offline-capable upload -> createMessage pipeline as text messages.
         await handleFile(file, {value:""});
       };
@@ -1945,13 +1960,17 @@ input,textarea,select{font:inherit}
       $("micBtn").classList.add("rec");
       toast("Recording... tap mic to send");
     } catch(e){
+      try { if(stream) stream.getTracks().forEach(t=>{ try{ t.stop(); }catch(_){} }); } catch(_){}
       const name = (e && e.name) ? e.name : "";
-      if(name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError"){
+      const msg = String((e && e.message) || e || "").toLowerCase();
+      if(name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError" || /denied|permission/.test(msg)){
         toast("Microphone permission denied");
       } else if(name === "NotFoundError" || name === "DevicesNotFoundError"){
         toast("No microphone found");
       } else if(name === "NotReadableError" || name === "TrackStartError"){
         toast("Microphone is busy");
+      } else if(name === "NotSupportedError" || /mime|support|recorder/.test(msg)){
+        toast("Voice recording not supported on this browser");
       } else {
         toast("Could not start microphone");
       }
@@ -2185,7 +2204,20 @@ input,textarea,select{font:inherit}
       return;
     }
 
-    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Calling not supported on this browser');
+    // If this browser cannot access media devices, still show the calling screen
+    // and record a missed call instead of blocking the user with an error.
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      callIsCaller = true;
+      callMissedLogged = true;
+      setCallMinimized(false);
+      setupCallMediaUI();
+      showCallUI('calling');
+      setCallStatus('Calling...');
+      try { if(sock) sock.emit('call:missed', { mode: callMode }); } catch(e){}
+      clearCallRingTimer();
+      callRingTimer = setTimeout(()=>{ if(callState === 'calling' && callIsCaller){ endCall(false); } }, 6000);
+      return;
+    }
     try{
       await getLocalMedia(video);
       callIsCaller = true;
@@ -2201,8 +2233,18 @@ input,textarea,select{font:inherit}
       sock.emit('call:offer', { mode: callMode, sdp: pc.localDescription });
     }catch(e){
       console.error(e);
-      toast(callMode === 'video' ? 'Could not access camera or microphone' : 'Could not access microphone');
-      cleanupCall();
+      // Media permission/device failed: still enter a calling screen and log a
+      // missed call so the action never dead-ends with a blocking error.
+      try { cleanupCall(); } catch(_){}
+      callIsCaller = true;
+      callMissedLogged = true;
+      setCallMinimized(false);
+      setupCallMediaUI();
+      showCallUI('calling');
+      setCallStatus('Calling...');
+      try { if(sock) sock.emit('call:missed', { mode: callMode }); } catch(_){}
+      clearCallRingTimer();
+      callRingTimer = setTimeout(()=>{ if(callState === 'calling' && callIsCaller){ endCall(false); } }, 6000);
     }
   }
 

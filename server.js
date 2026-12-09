@@ -323,15 +323,18 @@ app.post('/api/upload', auth, (req, res) => {
     try {
       if (err || !req.file) return res.status(400).send('Upload failed (max 50 MB).');
       const f = req.file;
-      const kind = IMG.test(f.mimetype) ? 'img' : VID.test(f.mimetype) ? 'vid' : AUD.test(f.mimetype) ? 'aud' : 'file';
+      // Strip any codec parameters (audio/webm;codecs=opus -> audio/webm) so
+      // voice notes are always classified and stored as playable audio.
+      const mime = String(f.mimetype || '').split(';')[0].trim().toLowerCase() || 'application/octet-stream';
+      const kind = IMG.test(mime) ? 'img' : VID.test(mime) ? 'vid' : AUD.test(mime) ? 'aud' : 'file';
       const replyTo = req.body && /^\d+$/.test(String(req.body.replyTo)) ? +req.body.replyTo : null;
       const fname = crypto.randomBytes(16).toString('hex') + safeExt(f.originalname);
-      await addFile(fname, f.mimetype, f.buffer);
+      await addFile(fname, mime, f.buffer);
       await createMessage(req.sess.role, {
         kind,
         file: fname,
         name: String(f.originalname).slice(0, 120),
-        mime: kind === 'file' ? 'application/octet-stream' : f.mimetype,
+        mime: kind === 'file' ? 'application/octet-stream' : mime,
         once: (kind === 'img' || kind === 'vid') && req.body && req.body.once === '1' ? 1 : 0,
         replyTo,
       });
@@ -679,7 +682,7 @@ io.on('connection', socket => {
     const mode = data && data.mode === 'video' ? 'video' : 'audio';
     await createMessage(role, {
       kind: 'call',
-      body: mode === 'video' ? 'Missed video call' : 'Missed call',
+      body: mode === 'video' ? 'Missed video call' : 'Missed audio call',
     });
   }));
 });

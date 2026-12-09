@@ -1902,27 +1902,60 @@ input,textarea,select{font:inherit}
   // voice note
   $("micBtn").onclick = async ()=>{
     if(recording){ stopRecording(true); return; }
+    // Only block when the browser genuinely cannot record audio.
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      toast("Microphone not supported on this browser");
+      return;
+    }
+    if(typeof MediaRecorder === "undefined"){
+      toast("Voice recording not supported on this browser");
+      return;
+    }
     try {
+      // Call getUserMedia directly inside the click/tap gesture so mobile Chrome
+      // reliably shows the permission prompt. There is intentionally no
+      // recipient/online check here: voice notes are saved for offline users.
       const stream = await navigator.mediaDevices.getUserMedia({audio:true});
-      const rec = new MediaRecorder(stream);
+      let mime = "";
+      try {
+        const prefer = ["audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus","audio/ogg","audio/mp4","audio/aac"];
+        mime = prefer.find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || "";
+      } catch(e){}
+      const rec = mime ? new MediaRecorder(stream, {mimeType: mime}) : new MediaRecorder(stream);
       const chunks=[];
       rec.ondataavailable = e=>{ if(e.data && e.data.size) chunks.push(e.data); };
       rec.onstop = async ()=>{
-        stream.getTracks().forEach(t=>t.stop());
+        stream.getTracks().forEach(t=>{ try{ t.stop(); }catch(e){} });
         $("micBtn").classList.remove("rec");
         const was = recording; recording=null;
         if(!was || !was.send) return;
-        const blob = new Blob(chunks, {type: rec.mimeType || "audio/webm"});
-        if(blob.size < 500) return;
-        const ext = (rec.mimeType||"").includes("mp4")?"m4a":(rec.mimeType||"").includes("ogg")?"ogg":"webm";
-        const file = new File([blob], `voice-${Date.now()}.${ext}`, {type: blob.type || "audio/webm"});
+        // Strip codec parameters (audio/webm;codecs=opus -> audio/webm) so the
+        // server's AUD regex recognises it and stores a playable voice note.
+        const rawMime = rec.mimeType || (chunks[0] && chunks[0].type) || "audio/webm";
+        const baseMime = String(rawMime).split(";")[0].trim() || "audio/webm";
+        const blob = new Blob(chunks, {type: baseMime});
+        if(blob.size < 500){ toast("Voice note too short"); return; }
+        const ext = baseMime.includes("mp4") ? "m4a" : baseMime.includes("ogg") ? "ogg" : "webm";
+        const file = new File([blob], `voice-${Date.now()}.${ext}`, {type: baseMime});
+        // Same offline-capable upload -> createMessage pipeline as text messages.
         await handleFile(file, {value:""});
       };
       recording = {rec, chunks, stream, send:true};
       rec.start();
       $("micBtn").classList.add("rec");
       toast("Recording... tap mic to send");
-    } catch(e){ toast("Mic not available"); }
+    } catch(e){
+      const name = (e && e.name) ? e.name : "";
+      if(name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError"){
+        toast("Microphone permission denied");
+      } else if(name === "NotFoundError" || name === "DevicesNotFoundError"){
+        toast("No microphone found");
+      } else if(name === "NotReadableError" || name === "TrackStartError"){
+        toast("Microphone is busy");
+      } else {
+        toast("Could not start microphone");
+      }
+    }
   };
   function stopRecording(send){ if(!recording) return; recording.send=send; try{ recording.rec.stop(); }catch(e){} }
   // viewer (images/videos)
@@ -2131,8 +2164,28 @@ input,textarea,select{font:inherit}
   async function startCall(video){
     if(!sock || !role) return toast('Not connected');
     if(callState !== 'idle') return toast('Already in a call');
-    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Calling not supported on this browser');
     callMode = video ? 'video' : 'audio';
+    const peerOnline = !!online[otherRole()];
+
+    // Recipient offline: never open the camera/mic or a WebRTC peer. Show a
+    // short ringing state and persist the missed-call note immediately through
+    // the same saved-message pipeline text messages use.
+    if(!peerOnline){
+      callIsCaller = true;
+      callMissedLogged = true;
+      setCallMinimized(false);
+      setupCallMediaUI();
+      showCallUI('calling');
+      setCallStatus('Calling... (offline)');
+      try { if(sock) sock.emit('call:missed', { mode: callMode }); } catch(e){}
+      clearCallRingTimer();
+      callRingTimer = setTimeout(()=>{
+        if(callState === 'calling' && callIsCaller){ endCall(false); }
+      }, 6000);
+      return;
+    }
+
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Calling not supported on this browser');
     try{
       await getLocalMedia(video);
       callIsCaller = true;
@@ -2140,21 +2193,17 @@ input,textarea,select{font:inherit}
       setCallMinimized(false);
       setupCallMediaUI();
       showCallUI('calling');
-      // Show the ringing UI even when the other person is offline.
-      setCallStatus(online[otherRole()] ? 'Calling...' : 'Calling... (offline)');
+      setCallStatus('Calling...');
       ensurePeer();
       startCallRingTimer();
-      // The other person is offline, so the offer cannot reach them. Persist the
-      // missed-call note immediately through the normal saved-message pipeline,
-      // then let the brief ringing UI finish via the timeout above.
-      if(!online[otherRole()]){
-        callMissedLogged = true;
-        try { sock.emit('call:missed', { mode: callMode }); } catch(e){}
-      }
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       sock.emit('call:offer', { mode: callMode, sdp: pc.localDescription });
-    }catch(e){ console.error(e); toast('Could not start call'); cleanupCall(); }
+    }catch(e){
+      console.error(e);
+      toast(callMode === 'video' ? 'Could not access camera or microphone' : 'Could not access microphone');
+      cleanupCall();
+    }
   }
 
   async function acceptIncomingCall(){

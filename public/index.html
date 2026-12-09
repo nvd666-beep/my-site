@@ -1232,7 +1232,14 @@ input,textarea,select{font:inherit}
     showHome();
     if(!skipServer && oldTok) fetch("/api/exit",{method:"POST",headers:{"x-token":oldTok}}).catch(()=>{});
   }
-  $("back").onclick = ()=> hardLock({ reason:'user_exit' });
+  $("back").onclick = ()=>{
+    if(!$("cameraModal").classList.contains("hide")){
+      closeCamera();
+      restoreChatFromCamera();
+      return;
+    }
+    hardLock({ reason:'user_exit' });
+  };
 
 
   // top
@@ -1727,6 +1734,7 @@ input,textarea,select{font:inherit}
         $("camVideo").srcObject = camStream;
         $("cameraModal").classList.remove("hide");
         $("camHint").textContent = "Live camera preview. Tap the shutter to capture.";
+        rememberCameraHistory();
         return;
       } catch(e) {
         // fall through to file input (mobile capture or picker)
@@ -1734,12 +1742,48 @@ input,textarea,select{font:inherit}
     }
     $("camInput").click();
   }
-  function closeCamera(){
-    if(camStream){ camStream.getTracks().forEach(t=>t.stop()); camStream=null; }
+  let camHistoryEntry = false;
+  function rememberCameraHistory(){
+    if(camHistoryEntry) return;
+    try {
+      history.pushState({ scCamera: true, chat: !!role }, '', location.pathname + location.search);
+      camHistoryEntry = true;
+    } catch(e){}
+  }
+  function forgetCameraHistory(skipBack){
+    if(!camHistoryEntry) return;
+    camHistoryEntry = false;
+    if(!skipBack){ try { history.back(); } catch(e){} }
+  }
+  function restoreChatFromCamera(){
+    if(!role) return;
+    try {
+      $("home").classList.add("hide");
+      $("chat").classList.remove("hide");
+      document.title = otherName();
+      syncTop();
+    } catch(e){}
+  }
+  function closeCamera(skipHistory){
+    if(camStream){ camStream.getTracks().forEach(t=>{ try{ t.stop(); }catch(e){} }); camStream=null; }
     $("camVideo").srcObject = null;
     $("cameraModal").classList.add("hide");
+    forgetCameraHistory(!!skipHistory);
   }
-  $("camClose").onclick = closeCamera;
+  window.addEventListener("popstate", ()=>{
+    // Device/browser back while the quick camera is open: close camera, keep secret chat.
+    if(!$("cameraModal").classList.contains("hide")){
+      camHistoryEntry = false;
+      closeCamera(true);
+      restoreChatFromCamera();
+      return;
+    }
+    if(camHistoryEntry){
+      camHistoryEntry = false;
+      restoreChatFromCamera();
+    }
+  });
+  $("camClose").onclick = ()=> closeCamera();
   $("cameraModal").addEventListener("click", e=>{ if(e.target===$("cameraModal")) closeCamera(); });
   $("camFallback").onclick = ()=>{ closeCamera(); $("camInput").click(); };
   $("camSwitch").onclick = async ()=>{

@@ -671,6 +671,17 @@ io.on('connection', socket => {
     const payload = Object.assign({}, (data && typeof data === 'object') ? data : {}, { from: role, reason: (data && data.reason) || 'declined' });
     socket.to('r:' + otherRole(role)).emit('call:reject', payload);
   });
+
+  // Offline / unanswered calls: save a system message through the same
+  // messages table + init pipeline used by regular text messages, so the
+  // other person sees the missed call when they come back online.
+  socket.on('call:missed', sockSafe(async data => {
+    const mode = data && data.mode === 'video' ? 'video' : 'audio';
+    await createMessage(role, {
+      kind: 'call',
+      body: mode === 'video' ? 'Missed video call' : 'Missed call',
+    });
+  }));
 });
 
 // Auto-delete: expired messages and their files are removed from the database,

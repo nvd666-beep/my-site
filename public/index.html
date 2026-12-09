@@ -1161,6 +1161,7 @@ input,textarea,select{font:inherit}
     try { $("selectBar").classList.remove("show"); } catch(e){}
     try { $("emojiPanel").classList.remove("show"); } catch(e){}
     try { $("gifPanel").classList.add("hide"); } catch(e){}
+    try { drawerHistoryEntry = false; } catch(e){}
     try { $("menuDrop").classList.remove("show"); } catch(e){}
     try { $("profileModal").classList.add("hide"); } catch(e){}
     try { $("decorModal").classList.add("hide"); } catch(e){}
@@ -1177,6 +1178,7 @@ input,textarea,select{font:inherit}
     try {
       if(typeof callState !== 'undefined' && callState !== 'idle'){
         try { if(sock) sock.emit('call:end', { reason: o.reason || 'locked' }); } catch(e){}
+        try { callMissedLogged = true; } catch(e){}
         try { if(typeof cleanupCall === 'function') cleanupCall(); } catch(e){}
       }
     } catch(e){}
@@ -1334,7 +1336,7 @@ input,textarea,select{font:inherit}
     out += esc(s.slice(last));
     return out;
   }
-  function msgPreview(m){ if(!m) return ""; if(m.kind==="text") return m.body||""; if(m.kind==="img") return "Photo"; if(m.kind==="vid") return "Video"; if(m.kind==="aud") return "Voice note"; if(m.kind==="sticker") return (m.body||"Sticker") + " Sticker"; if(m.kind==="gif") return "GIF"; return m.name||"File"; }
+  function msgPreview(m){ if(!m) return ""; if(m.kind==="text") return m.body||""; if(m.kind==="img") return "Photo"; if(m.kind==="vid") return "Video"; if(m.kind==="aud") return "Voice note"; if(m.kind==="sticker") return (m.body||"Sticker") + " Sticker"; if(m.kind==="gif") return "GIF"; if(m.kind==="call") return m.body||"Missed call"; return m.name||"File"; }
   function mediaUrl(file){ return "/media/"+encodeURIComponent(file)+"?t="+encodeURIComponent(tok); }
 
   function render(stick){
@@ -1403,6 +1405,8 @@ input,textarea,select{font:inherit}
         const safe = /^https?:\/\//.test(m.body||"") ? esc(m.body) : "";
         if(safe) inner += `<img class="gifMsg" src="${safe}" alt="GIF" loading="lazy">`;
         else inner += `<span class="txt">${linkify(m.body||"")}</span>`;
+      } else if(m.kind==="call"){
+        inner += `<span class="txt">${esc(m.body||"Missed call")}</span>`;
       } else {
         inner += `<span class="txt">${linkify(m.body||"")}</span>`;
       }
@@ -1711,17 +1715,46 @@ input,textarea,select{font:inherit}
   $("gifGrid").onclick = e=>{
     const b=e.target.closest('[data-gif]'); if(!b || !sock) return;
     sock.emit('send', { gif: b.dataset.gif, replyTo: replyTo||undefined });
-    replyTo=null; $("previewBar").classList.remove("show"); $("gifPanel").classList.add("hide");
+    replyTo=null; $("previewBar").classList.remove("show"); closeGif();
   };
 
   // sticker grid (animated meme stickers) inside drawer
   $("stickerGrid2").onclick = e=>{
     const b=e.target.closest('[data-gif]'); if(!b || !sock) return;
     sock.emit('send', { gif: b.dataset.gif, replyTo: replyTo||undefined });
-    replyTo=null; $("previewBar").classList.remove("show"); $("gifPanel").classList.add("hide");
+    replyTo=null; $("previewBar").classList.remove("show"); closeGif();
   };
+  // GIF / Stickers / Emojis drawer + mobile back-button integration
+  let drawerHistoryEntry = false;
+  function rememberDrawerHistory(){
+    if(drawerHistoryEntry) return;
+    try {
+      history.pushState({ panelOpen: true, chat: !!role }, '', location.pathname + location.search);
+      drawerHistoryEntry = true;
+    } catch(e){}
+  }
+  function forgetDrawerHistory(skipBack){
+    if(!drawerHistoryEntry) return;
+    drawerHistoryEntry = false;
+    if(!skipBack){ try { history.back(); } catch(e){} }
+  }
+  function closeGif(skipHistory){
+    $("emojiPanel").classList.remove("show");
+    $("gifPanel").classList.add("hide");
+    forgetDrawerHistory(!!skipHistory);
+  }
+  function openGifDrawer(){
+    $("emojiPanel").classList.remove("show");
+    $("gifPanel").classList.remove("hide");
+    rememberDrawerHistory();
+    setGifTab(gifTab||'gifs');
+    if(gifTab==="gifs" && !$("gifGrid").children.length) loadGifs("", false);
+    if(gifTab==="stickers" && !$("stickerGrid2").children.length) loadGifs("", true);
+  }
+  const gifCloseBtn = $("gifClose");
+  if(gifCloseBtn) gifCloseBtn.onclick = ()=> closeGif();
   const stickerBtn = $("stickerBtn");
-  if(stickerBtn) stickerBtn.onclick = ()=>{ $("emojiPanel").classList.remove("show"); $("gifPanel").classList.toggle("hide"); if(!$("gifPanel").classList.contains("hide")){ setGifTab(gifTab||'gifs'); if(gifTab==="gifs" && !$("gifGrid").children.length) loadGifs("", false); if(gifTab==="stickers" && !$("stickerGrid2").children.length) loadGifs("", true); } };
+  if(stickerBtn) stickerBtn.onclick = ()=>{ if(!$("gifPanel").classList.contains("hide")) closeGif(); else openGifDrawer(); };
 
   // uploads / camera
   let camStream = null;
@@ -1801,6 +1834,14 @@ input,textarea,select{font:inherit}
     if(!$("cameraModal").classList.contains("hide")){
       camHistoryEntry = false;
       closeCamera(true);
+      restoreChatFromCamera();
+      return;
+    }
+    // Device/browser back while the GIF/Stickers/Emojis drawer is open:
+    // close it and keep the active secret chat on screen.
+    if(drawerHistoryEntry || !$("gifPanel").classList.contains("hide") || $("emojiPanel").classList.contains("show")){
+      drawerHistoryEntry = false;
+      closeGif(true);
       restoreChatFromCamera();
       return;
     }
@@ -1937,6 +1978,7 @@ input,textarea,select{font:inherit}
   let callStartAt = 0, callTimerInt = null;
   let pendingOffer = null, pendingIce = [];
   let ringCtx=null, ringOsc=null, ringGain=null, ringInt=null;
+  let callIsCaller = false, callMissedLogged = false, callRingTimer = null;
 
   function callEls(){ return {ov:$('callOverlay'), label:$('callLabel'), name:$('callName'), sub:$('callSub'), av:$('callAvatar'), rv:$('remoteVideo'), lv:$('localVideo')}; }
   function showCallUI(state){
@@ -1994,6 +2036,13 @@ input,textarea,select{font:inherit}
   }
 
   function cleanupCall(notify){
+    // An outgoing call that never connected counts as a missed call.
+    if(callIsCaller && !callMissedLogged && callState === 'calling'){
+      callMissedLogged = true;
+      try { if(sock) sock.emit('call:missed', { mode: callMode }); } catch(e){}
+    }
+    clearCallRingTimer();
+    callIsCaller = false;
     stopRingtone(); stopCallTimer();
     setCallMinimized(false);
     if(pc){ try{ pc.onicecandidate=null; pc.ontrack=null; pc.onconnectionstatechange=null; pc.close(); }catch(e){} pc=null; }
@@ -2066,6 +2115,19 @@ input,textarea,select{font:inherit}
     return stream;
   }
 
+  function clearCallRingTimer(){ if(callRingTimer){ clearTimeout(callRingTimer); callRingTimer=null; } }
+  function startCallRingTimer(){
+    clearCallRingTimer();
+    // If nobody answers (e.g. the other person is offline) end the ringing UI
+    // and leave a missed-call message in the normal saved chat history.
+    callRingTimer = setTimeout(()=>{
+      if(callState === 'calling' && callIsCaller){
+        setCallStatus('No answer');
+        toast('No answer');
+        endCall(true);
+      }
+    }, 30000);
+  }
   async function startCall(video){
     if(!sock || !role) return toast('Not connected');
     if(callState !== 'idle') return toast('Already in a call');
@@ -2073,11 +2135,22 @@ input,textarea,select{font:inherit}
     callMode = video ? 'video' : 'audio';
     try{
       await getLocalMedia(video);
+      callIsCaller = true;
+      callMissedLogged = false;
       setCallMinimized(false);
       setupCallMediaUI();
       showCallUI('calling');
-      setCallStatus('Calling...');
+      // Show the ringing UI even when the other person is offline.
+      setCallStatus(online[otherRole()] ? 'Calling...' : 'Calling... (offline)');
       ensurePeer();
+      startCallRingTimer();
+      // The other person is offline, so the offer cannot reach them. Persist the
+      // missed-call note immediately through the normal saved-message pipeline,
+      // then let the brief ringing UI finish via the timeout above.
+      if(!online[otherRole()]){
+        callMissedLogged = true;
+        try { sock.emit('call:missed', { mode: callMode }); } catch(e){}
+      }
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       sock.emit('call:offer', { mode: callMode, sdp: pc.localDescription });
@@ -2184,6 +2257,8 @@ input,textarea,select{font:inherit}
       }
       pendingOffer = { from:data.from, mode:data.mode||'audio', sdp:data.sdp };
       callMode = pendingOffer.mode;
+      callIsCaller = false;
+      callMissedLogged = false;
       setCallMinimized(false);
       setupCallMediaUI();
       showCallUI('incoming');
@@ -2196,7 +2271,7 @@ input,textarea,select{font:inherit}
         await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
         for(const c of pendingIce){ try{ await pc.addIceCandidate(new RTCIceCandidate(c)); }catch(e){} }
         pendingIce=[];
-        if(!data.renegotiate){ showCallUI('active'); setCallStatus('Connecting...'); }
+        if(!data.renegotiate){ clearCallRingTimer(); showCallUI('active'); setCallStatus('Connecting...'); }
       }catch(e){ console.error(e); }
     });
     sock.on('call:ice-candidate', async (data)=>{
@@ -2238,12 +2313,12 @@ input,textarea,select{font:inherit}
       else if(!$("decorModal").classList.contains("hide")) $("decorModal").classList.add("hide");
       else if(!$("disappearModal").classList.contains("hide")) $("disappearModal").classList.add("hide");
       else if(selectMode) exitSelectMode();
-      else { closeDD(); $("emojiPanel").classList.remove("show"); $("gifPanel").classList.add("hide"); $("searchBar").classList.add("hide"); clearSearchHighlights(); }
+      else { closeDD(); if(typeof closeGif === "function") closeGif(); else { $("emojiPanel").classList.remove("show"); $("gifPanel").classList.add("hide"); } $("searchBar").classList.add("hide"); clearSearchHighlights(); }
     }
   });
 
   // click outside to close panels when tapping messages
-  msgsEl.addEventListener("click", ()=>{ $("emojiPanel").classList.remove("show"); $("gifPanel").classList.add("hide"); });
+  msgsEl.addEventListener("click", ()=>{ if(typeof closeGif === "function") closeGif(); else { $("emojiPanel").classList.remove("show"); $("gifPanel").classList.add("hide"); } });
 
   // initial
   tok = tok || sessGet("tk") || "";

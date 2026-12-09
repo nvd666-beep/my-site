@@ -1276,7 +1276,23 @@ input,textarea,select{font:inherit}
   function beep(){ if(role!=="admin") return; if(safeGet("mute")==="1") return; try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); const o=ac.createOscillator(), g=ac.createGain(); o.connect(g); g.connect(ac.destination); o.frequency.value=880; g.gain.value=0.06; o.start(); o.stop(ac.currentTime+0.15);}catch(e){} }
   function incoming(){ if(role!=="admin") return; beep(); if(document.hidden && safeGet("mute")!=="1"){ unread++; document.title = `(${unread}) ${otherName()}`; } }
   let _locking = false;
+  // Mobile browsers background the page when the native camera / file picker opens.
+  // While that is happening we must NOT treat it as an app-switch and auto-lock.
+  let isOpeningCamera = false;
+  let camOpenResetTimer = null;
+  function markOpeningCamera(){
+    isOpeningCamera = true;
+    clearTimeout(camOpenResetTimer);
+    // safety net: never bypass the privacy lock forever if no event fires
+    camOpenResetTimer = setTimeout(()=>{ isOpeningCamera = false; }, 120000);
+  }
+  function clearOpeningCameraFlagSoon(){
+    clearTimeout(camOpenResetTimer);
+    camOpenResetTimer = null;
+    isOpeningCamera = false;
+  }
   function lockAndErase(reason){
+    if(isOpeningCamera) return;
     if(_locking) return;
     _locking = true;
     try { hardLock({ reason: reason || 'hidden' }); } finally {
@@ -1296,6 +1312,13 @@ input,textarea,select{font:inherit}
   });
   window.addEventListener("pagehide", ()=>{ lockAndErase('pagehide'); });
   window.addEventListener("beforeunload", ()=>{ lockAndErase('beforeunload'); });
+  // Fallback: once the page is visible again after the native camera closes,
+  // clear the bypass flag even if `change`/`cancel` did not fire.
+  window.addEventListener("focus", ()=>{
+    if(!isOpeningCamera || document.visibilityState !== "visible") return;
+    clearTimeout(camOpenResetTimer);
+    camOpenResetTimer = setTimeout(()=>{ isOpeningCamera = false; }, 1500);
+  });
 
   function markSeen(){ if(!sock || !role || document.hidden) return; const last = [...msgs].reverse().find(m=>m.sender!==role); if(last && last.id > ((cfg.seen&&cfg.seen[role])||0)) sock.emit("seen", last.id); }
   function scrollToBottom(force){ const near = force || (msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 120); if(near) requestAnimationFrame(()=>{ msgsEl.scrollTop = msgsEl.scrollHeight; }); }
@@ -1735,11 +1758,14 @@ input,textarea,select{font:inherit}
         $("cameraModal").classList.remove("hide");
         $("camHint").textContent = "Live camera preview. Tap the shutter to capture.";
         rememberCameraHistory();
+        // In-page preview never backgrounds the app, so release the bypass.
+        clearOpeningCameraFlagSoon();
         return;
       } catch(e) {
         // fall through to file input (mobile capture or picker)
       }
     }
+    markOpeningCamera();
     $("camInput").click();
   }
   let camHistoryEntry = false;
@@ -1785,7 +1811,7 @@ input,textarea,select{font:inherit}
   });
   $("camClose").onclick = ()=> closeCamera();
   $("cameraModal").addEventListener("click", e=>{ if(e.target===$("cameraModal")) closeCamera(); });
-  $("camFallback").onclick = ()=>{ closeCamera(); $("camInput").click(); };
+  $("camFallback").onclick = ()=>{ closeCamera(); markOpeningCamera(); $("camInput").click(); };
   $("camSwitch").onclick = async ()=>{
     const next = camFacing === "environment" ? "user" : "environment";
     const old = camStream;
@@ -1809,10 +1835,11 @@ input,textarea,select{font:inherit}
     }, "image/jpeg", 0.92);
   };
 
-  $("camBtn").onclick = openCamera;
+  $("camBtn").onclick = ()=>{ markOpeningCamera(); openCamera(); };
   $("galleryBtn").onclick = ()=> $("galleryInput").click();
   $("attachBtn").onclick = ()=> $("fileInput").click();
-  $("camInput").addEventListener("change", e=>handleFile(e.target.files[0], e.target));
+  $("camInput").addEventListener("change", e=>{ clearOpeningCameraFlagSoon(); handleFile(e.target.files[0], e.target); });
+  $("camInput").addEventListener("cancel", ()=>{ clearOpeningCameraFlagSoon(); });
   $("galleryInput").addEventListener("change", e=>handleFile(e.target.files[0], e.target));
   $("fileInput").addEventListener("change", e=>handleFile(e.target.files[0], e.target));
 

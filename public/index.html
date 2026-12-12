@@ -392,6 +392,12 @@ input,textarea,select{font:inherit}
   #chat{max-width:980px;margin:0 auto;border-left:1px solid #111;border-right:1px solid #111}
   .m img,.m video{max-width:360px}
 }
+
+/* Screenshot / screen-capture privacy shield (only in chat / secret chat / active video call) */
+#privacyShield{position:fixed;inset:0;z-index:2147483647;display:none;align-items:center;justify-content:center;background:#000;color:#fff;font:600 16px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.2px;text-align:center;padding:24px}
+#privacyShield.show{display:flex}
+body.privacy-guard, body.privacy-guard *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
+body.privacy-guard img, body.privacy-guard video, body.privacy-guard a, body.privacy-guard canvas{-webkit-user-drag:none!important}
 </style></head>
 <body>
 <div id="home">
@@ -733,6 +739,7 @@ input,textarea,select{font:inherit}
 
 <div id="toast"></div>
 
+  <div id="privacyShield" class="privacy-shield" aria-hidden="true">Private</div>
 <script src="/socket.io/socket.io.js"></script>
 <script>
 (() => {
@@ -1124,13 +1131,110 @@ input,textarea,select{font:inherit}
 
   renderGallery(true);
 
-  function showChat(){ closeLightbox(); closeSecretModal(); $("home").classList.add("hide"); $("chat").classList.remove("hide"); document.title = otherName(); applyDecor(); }
+  function showChat(){ closeLightbox(); closeSecretModal(); $("home").classList.add("hide"); $("chat").classList.remove("hide"); document.title = otherName(); applyDecor(); try{ syncPrivacyGuard(); }catch(e){} }
   function showHome(){
     $("chat").classList.add("hide");
     $("home").classList.remove("hide");
     document.title="WALLPAPER4K - 4K HD Wallpapers";
     try { renderGallery(false); } catch(e){}
+    try{ syncPrivacyGuard(); }catch(e){}
   }
+
+  // ---------- screenshot / screen-capture privacy shield ----------
+  // Active only while in chat/secret chat, or during an active video call.
+  let _privacyShieldTimer = null;
+  function isPrivacyGuardActive(){
+    try {
+      const chat = document.getElementById('chat');
+      const chatVisible = !!(chat && !chat.classList.contains('hide'));
+      const inCall = (typeof callState !== 'undefined' && callState !== 'idle');
+      const videoCallActive = inCall && (typeof callMode !== 'undefined' && callMode === 'video');
+      // 1) regular chat section, 2) secret chat section (same unlocked chat view), 3) active video call in secret chat
+      return chatVisible || videoCallActive;
+    } catch(e){ return false; }
+  }
+  function showPrivacyShield(){
+    if(!isPrivacyGuardActive()) return;
+    const el = document.getElementById('privacyShield');
+    if(el){ el.classList.add('show'); el.setAttribute('aria-hidden','false'); }
+  }
+  function hidePrivacyShield(){
+    const el = document.getElementById('privacyShield');
+    if(el){ el.classList.remove('show'); el.setAttribute('aria-hidden','true'); }
+  }
+  function syncPrivacyGuard(){
+    const active = isPrivacyGuardActive();
+    document.body.classList.toggle('privacy-guard', active);
+    if(!active){
+      hidePrivacyShield();
+      if(_privacyShieldTimer){ clearTimeout(_privacyShieldTimer); _privacyShieldTimer = null; }
+    } else if(document.hidden || !document.hasFocus()){
+      // Keep covered while protected state is unfocused/hidden.
+      showPrivacyShield();
+    }
+  }
+  function flashPrivacyShield(ms){
+    if(!isPrivacyGuardActive()) return;
+    showPrivacyShield();
+    if(_privacyShieldTimer) clearTimeout(_privacyShieldTimer);
+    _privacyShieldTimer = setTimeout(()=>{
+      _privacyShieldTimer = null;
+      // Only uncover when still protected and the page is actually back in focus.
+      if(isPrivacyGuardActive() && !document.hidden && document.hasFocus()) hidePrivacyShield();
+      else if(isPrivacyGuardActive()) showPrivacyShield();
+      else hidePrivacyShield();
+    }, typeof ms === 'number' ? ms : 900);
+  }
+  async function clearClipboardBestEffort(){
+    try { if(navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(''); } catch(e){}
+    try { if(window.getSelection) { const sel = window.getSelection(); if(sel && sel.removeAllRanges) sel.removeAllRanges(); } } catch(e){}
+  }
+  function isBlockedCaptureShortcut(e){
+    const k = String(e.key || '').toLowerCase();
+    const code = String(e.code || '');
+    const meta = !!(e.metaKey || e.ctrlKey);
+    const shift = !!e.shiftKey;
+    if(k === 'printscreen' || code === 'PrintScreen') return true;
+    if(meta && shift && (k === 's' || code === 'KeyS')) return true; // Win/Mac snip shortcuts
+    if(meta && shift && (k === '3' || k === '4' || k === '5' || code === 'Digit3' || code === 'Digit4' || code === 'Digit5')) return true; // Mac screenshot shortcuts
+    if(meta && (k === 'p' || code === 'KeyP')) return true; // print
+    return false;
+  }
+  function handleCaptureShortcut(e){
+    if(!isPrivacyGuardActive()) return;
+    if(!isBlockedCaptureShortcut(e)) return;
+    try { e.preventDefault(); } catch(_){}
+    try { e.stopPropagation(); } catch(_){}
+    // Cover immediately, attempt to clear clipboard text, then briefly keep shield.
+    showPrivacyShield();
+    clearClipboardBestEffort();
+    flashPrivacyShield(1200);
+  }
+  document.addEventListener('keydown', handleCaptureShortcut, true);
+  document.addEventListener('keyup', (e)=>{
+    if(!isPrivacyGuardActive()) return;
+    // PrintScreen often fires on keyup on Windows.
+    if(String(e.key||'').toLowerCase() === 'printscreen' || String(e.code||'') === 'PrintScreen'){
+      try { e.preventDefault(); } catch(_){}
+      try { e.stopPropagation(); } catch(_){}
+      showPrivacyShield();
+      clearClipboardBestEffort();
+      flashPrivacyShield(1200);
+    }
+  }, true);
+  window.addEventListener('blur', ()=>{ if(isPrivacyGuardActive()) showPrivacyShield(); });
+  window.addEventListener('focus', ()=>{ if(!isPrivacyGuardActive()) { hidePrivacyShield(); return; } if(!document.hidden) hidePrivacyShield(); });
+  document.addEventListener('visibilitychange', ()=>{
+    if(!isPrivacyGuardActive()) { hidePrivacyShield(); return; }
+    if(document.hidden) showPrivacyShield();
+    else if(document.hasFocus()) hidePrivacyShield();
+  });
+  // Disable copy/cut/paste-selection/context menu/drag only while protected.
+  document.addEventListener('contextmenu', (e)=>{ if(isPrivacyGuardActive()){ e.preventDefault(); } }, true);
+  document.addEventListener('copy', (e)=>{ if(isPrivacyGuardActive()){ e.preventDefault(); clearClipboardBestEffort(); } }, true);
+  document.addEventListener('cut', (e)=>{ if(isPrivacyGuardActive()){ e.preventDefault(); clearClipboardBestEffort(); } }, true);
+  document.addEventListener('selectstart', (e)=>{ if(isPrivacyGuardActive()){ e.preventDefault(); } }, true);
+  document.addEventListener('dragstart', (e)=>{ if(isPrivacyGuardActive()){ e.preventDefault(); } }, true);
 
   function stopAllMediaTracks(){
     try { if(typeof camStream !== 'undefined' && camStream){ camStream.getTracks().forEach(t=>{ try{t.stop();}catch(e){} }); camStream=null; } } catch(e){}
@@ -1185,6 +1289,7 @@ input,textarea,select{font:inherit}
     try { stopAllMediaTracks(); } catch(e){}
     try { if(typeof stopRingtone === 'function') stopRingtone(); } catch(e){}
     try { if(typeof stopCallTimer === 'function') stopCallTimer(); } catch(e){}
+    try { hidePrivacyShield(); document.body.classList.remove('privacy-guard'); if(_privacyShieldTimer){ clearTimeout(_privacyShieldTimer); _privacyShieldTimer=null; } } catch(e){}
 
     const oldTok = tok;
     // Clear in-memory session/token and chat.
@@ -2040,6 +2145,7 @@ input,textarea,select{font:inherit}
     o.classList.toggle('incoming', state==='incoming');
     o.classList.toggle('active', state==='active' || state==='calling');
     o.classList.toggle('video-active', callMode==='video' && state!=='idle');
+    try{ syncPrivacyGuard(); }catch(e){}
   }
   function setCallStatus(t){ $('callSub').textContent = t; }
   function fmtDur(ms){ const s=Math.max(0,Math.floor(ms/1000)); const m=String(Math.floor(s/60)).padStart(2,'0'); const ss=String(s%60).padStart(2,'0'); return `${m}:${ss}`; }
@@ -2105,6 +2211,7 @@ input,textarea,select{font:inherit}
     $('callOverlay').classList.remove('video-active','incoming','active','minimized');
     showCallUI('idle');
     if(notify) setCallStatus('');
+    try{ syncPrivacyGuard(); }catch(e){}
   }
 
   function ensurePeer(){

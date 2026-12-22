@@ -28,9 +28,9 @@ const DISAPPEAR = [1000, 3600000, 172800000, 604800000, 2592000000, 0]; // 1s,1h
 const WP_COUNT = 6;
 const SNAP_WINDOW = 60 * 1000; // a view-once snap can be loaded for 60s after it is opened
 const DEF_THEME = {
-  admin: { color: '#1e90ff', wp: 0, icon: 'ðŸ’™', name: '' },
-  her: { color: '#ff3b81', wp: 0, icon: 'ðŸ’—', name: '' },
-  user: { color: '#ff3b81', wp: 0, icon: 'ðŸ’—', name: '' },
+  admin: { color: '#1e90ff', wp: 0, icon: '??', name: '' },
+  her: { color: '#ff3b81', wp: 0, icon: '??', name: '' },
+  user: { color: '#ff3b81', wp: 0, icon: '??', name: '' },
 };
 const normUid = v => (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/i.test(v)) ? v : null;
 const genCode = () => crypto.randomBytes(4).toString('hex'); // 8 lowercase alphanumeric chars
@@ -568,7 +568,7 @@ app.post('/api/upload', auth, (req, res) => {
       const kind = IMG.test(mime) ? 'img' : VID.test(mime) ? 'vid' : AUD.test(mime) ? 'aud' : 'file';
       const replyTo = req.body && /^\d+$/.test(String(req.body.replyTo)) ? +req.body.replyTo : null;
       const bodyPeer = req.body && typeof req.body.peerUid === 'string' ? req.body.peerUid : null;
-      const peerUid = req.sess.role === 'admin' ? (normUid(bodyPeer) || normUid(req.sess.activePeerUid) || null) : normUid(req.sess.uid);
+      const peerUid = req.sess.role === 'admin' ? (normUid(bodyPeer) || 'her') : normUid(req.sess.uid);
       if (!peerUid) return res.status(400).send('peerUid required');
       if (req.sess.role === 'admin' && !(await getUserByUid(peerUid))) return res.status(404).send('User not found');
 
@@ -598,7 +598,7 @@ app.post('/api/avatar', auth, (req, res) => {
       return res.status(400).json({ error: 'Invalid avatar' });
     }
     const bodyPeer = req.body && typeof req.body.peerUid === 'string' ? req.body.peerUid : null;
-    const peerUid = req.sess.role === 'admin' ? (normUid(bodyPeer) || normUid(req.sess.activePeerUid) || null) : normUid(req.sess.uid);
+    const peerUid = req.sess.role === 'admin' ? (normUid(bodyPeer) || 'her') : normUid(req.sess.uid);
     if (req.sess.role === 'admin' && !peerUid) return res.status(400).json({ error: 'peerUid required' });
     if (req.sess.role === 'admin' && !(await getUserByUid(peerUid))) return res.status(404).json({ error: 'User not found' });
 
@@ -756,6 +756,8 @@ io.on('connection', socket => {
     onlineAdmins.count++;
     for (const uid of onlineUsers.keys()) emitPresenceFor(uid);
     socket.emit('admin:ready', { role: 'admin', uid: 'admin' });
+    // Legacy/default: open the main "her" thread so older clients work.
+    emitInitForPeer('her', socket).catch(err => console.error('Admin init error:', err));
   } else {
     const uid = normUid(sessUid);
     if (!uid) { socket.disconnect(true); return; }
@@ -783,10 +785,26 @@ io.on('connection', socket => {
   const emitInitForPeer = async (peerUid, targetSocket) => {
     const uid = normUid(peerUid);
     if (!uid) return;
-    const user = await getUserByUid(uid);
+    let user = await getUserByUid(uid);
     if (!user) {
-      if (role === 'admin') targetSocket.emit('error_msg', { error: 'User not found' });
-      return;
+      if (uidIsHer(uid)) {
+        // Legacy/default thread must always be openable for admin (older UI has no directory).
+        const profileHer = await getSetting('profile:her', {});
+        const themeHer = await getSetting('theme:her', {});
+        const seededName = (profileHer && profileHer.name) || (themeHer && themeHer.name) || 'User 1';
+        const seededCode = (typeof HER_CODE === 'string' && HER_CODE.trim()) ? HER_CODE.trim() : 'rzu&nvd';
+        try {
+          await q(
+            `INSERT INTO users(uid,code,name,created) VALUES($1,$2,$3,$4)
+             ON CONFLICT (uid) DO UPDATE SET code = COALESCE(users.code, EXCLUDED.code), name = COALESCE(users.name, EXCLUDED.name)`,
+            ['her', seededCode, String(seededName).slice(0, 40), Date.now()]
+          );
+        } catch (e) {}
+        user = await getUserByUid('her') || { uid: 'her', code: seededCode, name: String(seededName).slice(0, 40), created: Date.now() };
+      } else {
+        if (role === 'admin') targetSocket.emit('error_msg', { error: 'User not found' });
+        return;
+      }
     }
     targetSocket.data.peerUid = uid;
     const cleared = await getSetting('cleared:admin:' + uid, uidIsHer(uid) ? await getSetting('cleared:admin', 0) : 0);

@@ -1,4 +1,4 @@
-﻿require('dotenv').config();
+require('dotenv').config();
 const path = require('path');
 const crypto = require('crypto');
 const http = require('http');
@@ -28,9 +28,9 @@ const DISAPPEAR = [1000, 3600000, 172800000, 604800000, 2592000000, 0]; // 1s,1h
 const WP_COUNT = 6;
 const SNAP_WINDOW = 60 * 1000; // a view-once snap can be loaded for 60s after it is opened
 const DEF_THEME = {
-  admin: { color: '#1e90ff', wp: 0, icon: '💙', name: '' },
-  her: { color: '#ff3b81', wp: 0, icon: '💗', name: '' },
-  user: { color: '#ff3b81', wp: 0, icon: '💗', name: '' },
+  admin: { color: '#1e90ff', wp: 0, icon: 'ðŸ’™', name: '' },
+  her: { color: '#ff3b81', wp: 0, icon: 'ðŸ’—', name: '' },
+  user: { color: '#ff3b81', wp: 0, icon: 'ðŸ’—', name: '' },
 };
 const normUid = v => (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/i.test(v)) ? v : null;
 const genCode = () => crypto.randomBytes(4).toString('hex'); // 8 lowercase alphanumeric chars
@@ -330,6 +330,71 @@ function alertAdmin(uid, msg) {
   }).catch(() => {});
 }
 
+
+/* ---------- sessions / app / io ---------- */
+const sessions = new Map(); // token -> { role, uid, name, exp }
+const newSession = (role, uid, name) => {
+  const t = crypto.randomBytes(24).toString('hex');
+  sessions.set(t, { role, uid: uid || (role === 'admin' ? 'admin' : 'her'), name: name || '', exp: Date.now() + 24 * 3600 * 1000 });
+  return t;
+};
+const getSession = t => {
+  const s = typeof t === 'string' ? sessions.get(t) : null;
+  if (!s) return null;
+  if (s.exp < Date.now()) { sessions.delete(t); return null; }
+  return s;
+};
+const safeEq = (a, b) => {
+  const h = x => crypto.createHash('sha256').update(String(x)).digest();
+  return crypto.timingSafeEqual(h(a), h(b));
+};
+const tries = new Map();
+const limited = ip => {
+  const n = Date.now();
+  let r = tries.get(ip);
+  if (!r || r.reset < n) { r = { c: 0, reset: n + 60000 }; tries.set(ip, r); }
+  return ++r.c > 8;
+};
+
+const app = express();
+app.set('trust proxy', 1);
+const server = http.createServer(app);
+const io = new Server(server, { maxHttpBufferSize: 1e5 });
+
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'X-Robots-Tag': 'noindex, nofollow',
+    'Content-Security-Policy':
+      "default-src 'self'; img-src 'self' data: blob: https: http:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https: http: ws: wss:; font-src 'self' data: https:;",
+  });
+  next();
+});
+app.use(express.json({ limit: '5mb' }));
+app.use(express.static(path.join(__dirname, 'public')));
+
+const GIPHY_BASE = 'https://api.giphy.com/v1';
+const noStore = res => res.set({ 'Cache-Control': 'no-store, private', Pragma: 'no-cache' });
+
+const IMG = /image\/(png|jpe?g|gif|webp)/i;
+const VID = /video\/(mp4|webm|quicktime)/i;
+const AUD = /audio\/(webm|ogg|mp4|mpeg|mp3|wav|aac|m4a|x-m4a)/i;
+const FILE_RE = /^[a-f0-9]{32}(\.[a-z0-9]{1,8})?$/i;
+const safeExt = name => {
+  let ext = path.extname(String(name || '')).toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 9);
+  if (ext === '.') ext = '';
+  return ext;
+};
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024, files: 1 },
+});
+const avatarUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+});
+const AVATAR_RE = /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i;
 // ---------- auth / api ----------
 const asyncHandler = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -425,7 +490,6 @@ app.delete('/api/admin/users/:uid', auth, adminOnly, asyncHandler(async (req, re
 }));
 
 // ---------- GIFs / Stickers proxy (GIPHY) ----------
-const GIPHY_BASE = 'https://api.giphy.com/v1';
 async function fetchGiphy(kind, qstr){
   const key = process.env.GIPHY_API_KEY;
   if (!key) return { results: [], error: 'GIPHY_API_KEY is not set' };
@@ -528,7 +592,6 @@ app.post('/api/upload', auth, (req, res) => {
 
 // Avatar: accepts either a Base64 data URL as JSON {avatar} or a multipart image.
 // The data URL itself is stored in PostgreSQL, so no file on disk is needed.
-const AVATAR_RE = /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i;
 app.post('/api/avatar', auth, (req, res) => {
   const saveAvatar = async (avatarDataUrl) => {
     if (!AVATAR_RE.test(avatarDataUrl) || avatarDataUrl.length > 900000) {
@@ -681,6 +744,8 @@ io.use((socket, next) => {
   socket.data.name = s.name || '';
   next();
 });
+
+const sockSafe = fn => (...args) => Promise.resolve(fn(...args)).catch(err => console.error('Socket error:', err));
 
 io.on('connection', socket => {
   const role = socket.data.role;
@@ -992,7 +1057,6 @@ io.on('connection', socket => {
   }));
 });
 
-const sockSafe = fn => (...args) => Promise.resolve(fn(...args)).catch(err => console.error('Socket error:', err));
 
 // ---------- retention / cleanup ----------
 let cleaning = false;
